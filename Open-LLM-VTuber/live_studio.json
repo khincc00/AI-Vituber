@@ -1,0 +1,10 @@
+{
+  "orientation": "portrait",
+  "zoom": 1.11,
+  "x": 0.0196,
+  "y": -0.4243,
+  "caption": false,
+  "background": "img:moon-over-mountain.jpeg",
+  "proactive_idle_seconds": 600,
+  "mic": false
+}

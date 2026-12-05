@@ -1,0 +1,73 @@
+[
+  {
+    "name": "BatGirl",
+    "description": "BatGirl (custom)",
+    "url": "/live2d-models/BatGirl/runtime/BatGirl.model3.json",
+    "kScale": 0.5,
+    "initialXshift": 0,
+    "initialYshift": 0,
+    "kXOffset": 1150,
+    "idleMotionGroupName": "Idle",
+    "emotionMap": {
+      "neutral": 0,
+      "joy": 1,
+      "laugh": 1,
+      "proud": 2,
+      "smirk": 2,
+      "think": 3,
+      "confused": 4,
+      "sadness": 5,
+      "pout": 6,
+      "shy": 7,
+      "surprise": 8,
+      "fear": 8,
+      "anger": 9,
+      "disgust": 9,
+      "love": 10,
+      "heart": 11,
+      "dance": 100,
+      "jump": 101,
+      "sing": 102,
+      "wave": 103,
+      "magic": 104
+    },
+    "tapMotions": {}
+  },
+  {
+    "name": "ababa2d",
+    "description": "Ababa 2D (layers baked from the 3D model, drawn by live_puppet.js; BatGirl Live2D is the hidden proxy)",
+    "url": "/live2d-models/BatGirl/runtime/BatGirl.model3.json",
+    "kScale": 0.5,
+    "initialXshift": 0,
+    "initialYshift": 0,
+    "kXOffset": 1150,
+    "idleMotionGroupName": "Idle",
+    "emotionMap": {
+      "neutral": 0,
+      "joy": 1,
+      "laugh": 1,
+      "proud": 2,
+      "smirk": 2,
+      "think": 3,
+      "confused": 4,
+      "sadness": 5,
+      "pout": 6,
+      "shy": 7,
+      "surprise": 8,
+      "fear": 8,
+      "anger": 9,
+      "disgust": 9,
+      "love": 10,
+      "heart": 11,
+      "dance": 100,
+      "jump": 101,
+      "sing": 102,
+      "wave": 103,
+      "magic": 104
+    },
+    "tapMotions": {},
+    "render2d": {
+      "manifest": "/live2d-models/ababa2d/puppet.json"
+    }
+  }
+]

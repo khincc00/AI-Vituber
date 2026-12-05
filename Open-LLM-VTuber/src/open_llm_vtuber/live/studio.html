@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khin Studio</title>
+<style>
+  :root {
+    --bg:#0c0d11; --panel:#14161c; --raise:#1b1e26; --line:#262a35; --text:#e9ebf1; --muted:#8d95a5;
+    --accent:#fe2c55; --accent-2:#25f4ee; --ok:#25c26e; --warn:#f5a623; --err:#ff5c5c;
+    --r:10px;
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg);
+         color:var(--text); display:grid; grid-template-columns:380px 1fr; overflow:hidden; }
+  button,input,textarea,select { font:inherit; color:inherit; }
+  button { cursor:pointer; border:0; border-radius:8px; background:var(--raise); padding:7px 12px; font-weight:600; }
+  button:hover:not(:disabled) { filter:brightness(1.2); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--accent); color:#fff; }
+  button.ghost { background:transparent; color:var(--muted); }
+  button.icon { width:32px; height:32px; padding:0; display:inline-grid; place-items:center; flex:none; }
+  input[type=text],input[type=number],input[type=password],textarea { background:var(--bg); border:1px solid var(--line); border-radius:8px;
+         padding:8px 10px; outline:none; min-width:0; }
+  input:focus,textarea:focus { border-color:#3b4252; }
+  .hidden { display:none !important; }
+  .muted { color:var(--muted); }
+  .row { display:flex; gap:8px; align-items:center; }
+  .grow { flex:1; min-width:0; }
+
+  /* ------------------------------------------------------------------ panel */
+  aside { display:flex; flex-direction:column; background:var(--panel); border-right:1px solid var(--line); min-height:0; }
+  header { padding:14px 16px 10px; display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:16px; margin:0; letter-spacing:.2px; }
+  header h1 b { color:var(--accent); }
+  .pill { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted);
+          background:var(--raise); border-radius:999px; padding:3px 10px 3px 8px; max-width:190px; }
+  .pill span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#555; flex:none; }
+  .dot.live { background:var(--ok); box-shadow:0 0 0 3px rgba(37,194,110,.18); }
+  .dot.wait { background:var(--warn); } .dot.err { background:var(--err); }
+
+  .connect { padding:0 16px 12px; border-bottom:1px solid var(--line); }
+  .at { display:flex; align-items:center; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding-left:10px; }
+  .at span { color:var(--muted); }
+  .at input { border:0; background:transparent; flex:1; padding:8px 8px 8px 4px; }
+  .msg { color:var(--err); font-size:12px; min-height:0; margin-top:6px; }
+  .msg:empty { display:none; }
+
+  .tabs { display:flex; gap:4px; margin:10px 16px 0; padding:3px; background:var(--bg); border-radius:9px; }
+  .tabs button { flex:1; background:transparent; color:var(--muted); padding:6px; }
+  .tabs button.on { background:var(--raise); color:var(--text); }
+
+  .body { flex:1; min-height:0; display:flex; flex-direction:column; }
+
+  /* chat */
+  #chat { flex:1; min-height:0; overflow-y:auto; padding:10px 16px; display:flex; flex-direction:column; gap:6px; }
+  .ev { display:flex; gap:8px; font-size:13px; align-items:flex-start; }
+  .ev time { color:#5f6676; font-variant-numeric:tabular-nums; font-size:11px; padding-top:2px; flex:none; }
+  .ev .tag { flex:none; font-size:10px; font-weight:700; padding:1px 6px; border-radius:999px; background:var(--raise);
+             color:var(--muted); text-transform:uppercase; letter-spacing:.3px; margin-top:1px; }
+  .tag.comment { background:#1f3a5f; color:#9cc4ff; } .tag.gift { background:#5a2340; color:#ffb3cf; }
+  .tag.join { background:#1f4a35; color:#9fe3bf; } .tag.error { background:#5a2323; color:#ffb3b3; }
+  .tag.song { background:#2f4a1f; color:#c6f29c; } .tag.host { background:#4a3a1f; color:#ffd89c; }
+  .ev .t { word-break:break-word; }
+  .bubble { align-self:flex-start; max-width:92%; background:var(--raise); border-radius:12px 12px 12px 4px;
+            padding:8px 11px; font-size:13.5px; word-break:break-word; }
+  .bubble small { display:block; color:var(--accent); font-weight:700; font-size:11px; margin-bottom:2px; }
+  .bubble.me { align-self:flex-end; background:#3a1520; border-radius:12px 12px 4px 12px; }
+  .bubble.me small { color:#ff9db0; }
+  .empty { margin:auto; text-align:center; color:var(--muted); font-size:13px; padding:20px; }
+  .compose { padding:10px 16px 12px; border-top:1px solid var(--line); display:flex; gap:8px; }
+  .compose input { flex:1; }
+  .compose .icon { width:38px; height:auto; }
+  #mic { position:relative; touch-action:none; user-select:none; }
+  #mic.rec, #mic.listen { background:var(--accent); color:#fff; }
+  #mic.listen:not(.rec) { background:#5a1f2c; color:#ffb3c2; }
+  #mic.wait { opacity:.55; }
+  #mic::after { content:""; position:absolute; inset:-3px; border-radius:10px; border:2px solid var(--accent);
+                opacity:0; transform:scale(var(--lvl,1)); transition:transform .08s; }
+  #mic.rec::after { opacity:.6; }
+  #screen-btn.on { background:#103a4a; color:var(--accent-2); }
+  .modes { display:flex; align-items:center; gap:8px; padding:8px 16px 0; font-size:12px; color:var(--muted); }
+  .modes:empty { display:none; }
+  .mode-pill { display:flex; align-items:center; gap:8px; background:var(--raise); border-radius:8px; padding:4px 4px 4px 8px; flex:1; min-width:0; }
+  .mode-pill video { width:56px; height:32px; object-fit:cover; border-radius:4px; background:#000; flex:none; }
+  .mode-pill span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mode-pill button { padding:3px 8px; font-size:12px; }
+  .c-name { display:flex; gap:8px; width:100%; }
+  .c-name input { flex:1; min-width:0; }
+  .chips .kind { font-size:10px; opacity:.7; margin-left:6px; }
+  .group { font-size:11px; font-weight:700; color:var(--accent); text-transform:uppercase; letter-spacing:.6px;
+           margin:18px 0 0; padding-bottom:2px; }
+  .group:first-child { margin-top:8px; }
+  select { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; width:100%; outline:none; }
+  .key { padding:12px 0; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:8px; }
+  .key .head { display:flex; align-items:center; gap:8px; }
+  .key .head b { font-weight:600; }
+  .key .head a { margin-left:auto; font-size:12px; }
+  .key small { color:var(--muted); font-size:12px; }
+  .chip { white-space:nowrap; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; background:#3a2222; color:#ffb3b3; }
+  .chip.ok { background:#173a29; color:#9fe3bf; }
+  .key .row input { flex:1; }
+  .key .res { font-size:12px; }
+  .key .res.ok { color:var(--ok); } .key .res.bad { color:var(--err); }
+  .voice-row { display:flex; gap:6px; align-items:center; }
+  .voice-row select { flex:1; min-width:0; }
+  .note { font-size:12px; color:var(--muted); }
+  .sub { padding-left:14px; border-left:2px solid var(--line); margin-left:2px; }
+
+  /* settings */
+  #settings { flex:1; overflow-y:auto; padding:6px 16px 16px; }
+  .set { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
+  .set:last-child { border-bottom:0; }
+  .set .txt { flex:1; min-width:0; }
+  .set .txt b { display:block; font-weight:600; }
+  .set .txt small { color:var(--muted); font-size:12px; }
+  .set.col { flex-direction:column; align-items:stretch; gap:8px; }
+  .switch { position:relative; width:38px; height:22px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; position:absolute; }
+  .switch span { position:absolute; inset:0; background:#333845; border-radius:999px; transition:.15s; cursor:pointer; }
+  .switch span::after { content:""; position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%;
+                        background:#fff; transition:.15s; }
+  .switch input:checked + span { background:var(--accent); }
+  .switch input:checked + span::after { transform:translateX(16px); }
+  .bgs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+  .bgs button { padding:0; background:none; border-radius:9px; display:flex; flex-direction:column; gap:4px;
+                align-items:stretch; font-weight:500; }
+  .bgs .th { aspect-ratio:9/12; border-radius:8px; border:2px solid var(--line); background-size:cover;
+             background-position:center; position:relative; overflow:hidden; }
+  .bgs button.on .th { border-color:var(--accent); box-shadow:0 0 0 2px rgba(254,44,85,.25); }
+  .bgs .lb { font-size:10.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center; }
+  .bgs button.on .lb { color:var(--text); }
+  .th.none { background:repeating-conic-gradient(#3a3e49 0 25%,#262a33 0 50%) 0/12px 12px; }
+  .th.add { display:grid; place-items:center; font-size:22px; color:var(--muted); background:var(--bg); border-style:dashed; }
+  .th input[type=color] { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+  .bg-group { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; margin:4px 0 -2px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chips button { background:var(--bg); border:1px solid var(--line); color:var(--muted); font-weight:500; padding:6px 10px; }
+  .chips button.on { border-color:var(--accent); color:var(--text); background:#2a1219; }
+  .swatch { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align:-1px;
+            border:1px solid #444; }
+  .num { width:76px; text-align:right; }
+  a { color:#7aa7ff; }
+
+  /* music dock (bottom-left) */
+  .music { border-top:1px solid var(--line); background:var(--panel); }
+  .music .bar { display:flex; align-items:center; gap:8px; padding:10px 12px 10px 16px; }
+  .disc { width:34px; height:34px; border-radius:8px; flex:none; display:grid; place-items:center; font-size:16px;
+          background:linear-gradient(135deg,var(--accent),#8a2be2); }
+  .disc.spin { animation:pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { filter:brightness(1.35); } }
+  .music .title { flex:1; min-width:0; }
+  .music .title b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; }
+  .music .title small { color:var(--muted); font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+  .drawer { padding:0 16px 12px; display:flex; flex-direction:column; gap:10px; max-height:46vh; overflow-y:auto; }
+  .drawer .opt { display:flex; align-items:center; gap:10px; font-size:13px; color:var(--muted); }
+  .drawer .opt span.grow { color:var(--text); }
+  input[type=range] { accent-color:var(--accent); }
+  #queue { list-style:none; margin:0; padding:0; }
+  #queue li { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); font-size:13px; }
+  #queue li:last-child { border-bottom:0; }
+  #queue .t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #queue small { color:var(--muted); flex:none; max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #queue button { padding:2px 8px; font-size:12px; }
+  textarea { width:100%; min-height:140px; resize:vertical; font-size:13px; }
+  code { background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 5px; font-size:12px; }
+
+  /* ------------------------------------------------------------------ stage */
+  main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .toolbar { display:flex; align-items:center; gap:10px; padding:10px 16px; border-bottom:1px solid var(--line);
+             flex-wrap:wrap; background:var(--panel); }
+  .seg { display:flex; padding:3px; background:var(--bg); border-radius:9px; gap:2px; }
+  .seg button { background:transparent; color:var(--muted); padding:5px 10px; display:flex; align-items:center; gap:6px; }
+  .seg button.on { background:var(--raise); color:var(--text); }
+  .ratio-ico { display:inline-block; border:2px solid currentColor; border-radius:2px; }
+  .zoom { display:flex; align-items:center; gap:6px; }
+  .zoom input[type=range] { width:120px; }
+  .zoom output { width:44px; text-align:right; font-variant-numeric:tabular-nums; color:var(--muted); font-size:13px; }
+  .sep { width:1px; height:22px; background:var(--line); }
+  .url { margin-left:auto; display:flex; align-items:center; gap:6px; background:var(--bg); border:1px solid var(--line);
+         border-radius:8px; padding:3px 3px 3px 10px; }
+  .url code { border:0; padding:0; background:transparent; color:var(--muted); font-size:12.5px; }
+  .url button.primary { padding:5px 10px; }
+
+  .stage { flex:1; min-height:0; position:relative; display:grid; place-items:center; padding:20px; }
+  .frame { position:relative; border-radius:8px; overflow:hidden; box-shadow:0 10px 40px rgba(0,0,0,.5);
+           outline:1px solid var(--line);
+           background-color:#1a1c22;
+           background-image:linear-gradient(45deg,#22252d 25%,transparent 25%),linear-gradient(-45deg,#22252d 25%,transparent 25%),
+             linear-gradient(45deg,transparent 75%,#22252d 75%),linear-gradient(-45deg,transparent 75%,#22252d 75%);
+           background-size:20px 20px; background-position:0 0,0 10px,10px -10px,-10px 0; }
+  .frame iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; }
+  .grab { position:absolute; inset:0; cursor:grab; touch-action:none; }
+  .grab.dragging { cursor:grabbing; }
+  .size { position:absolute; left:20px; bottom:14px; font-size:12px; color:var(--muted); }
+  .hint { position:absolute; right:20px; bottom:14px; font-size:12px; color:var(--muted); }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#2b2f3a; color:#fff;
+           padding:8px 14px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+
+<aside>
+  <header>
+    <h1><b>Khin</b> Studio</h1>
+    <div class="pill"><span class="dot" id="dot"></span><span id="state">Belum terhubung</span></div>
+  </header>
+
+  <div class="connect">
+    <div class="row">
+      <div class="at grow"><span>@</span><input id="username" type="text" placeholder="username TikTok" autocomplete="off" spellcheck="false"></div>
+      <button class="primary" id="connect">Hubungkan</button>
+      <button id="disconnect" title="Putuskan">Putus</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="on" data-tab="chat">Chat</button>
+    <button data-tab="settings">Pengaturan</button>
+  </div>
+
+  <div class="body" id="tab-chat">
+    <div id="chat"><div class="empty" id="chat-empty">Komentar, gift, dan jawaban Khin muncul di sini.<br>Kamu juga bisa ngobrol langsung di bawah.</div></div>
+    <div class="modes" id="modes"></div>
+    <div class="compose">
+      <button class="icon hidden" id="mic" title="Tahan buat ngomong (atau tahan Spasi)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <button class="icon hidden" id="screen-btn" title="Bagikan layar ke Khin">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+      </button>
+      <input id="say" type="text" placeholder="Ngomong ke Khin..." autocomplete="off">
+      <button class="primary" id="send">Kirim</button>
+    </div>
+  </div>
+
+  <div class="body hidden" id="tab-settings">
+    <div id="settings">
+      <div class="group">Karakter</div>
+      <div class="set col">
+        <div class="txt"><b>Pilih karakter</b><small id="c-desc">Avatar yang tampil di live. Zoom &amp; posisi disimpan per karakter.</small></div>
+        <div class="chips" id="c-list"></div>
+      </div>
+      <div class="set col">
+        <div class="txt"><b>Nama karakter</b><small>AI-nya juga pakai nama ini buat dirinya sendiri. Langsung kepakai.</small></div>
+        <div class="c-name"><input type="text" id="c-name" maxlength="24" placeholder="Nama"><button class="primary" id="c-save">Simpan</button></div>
+      </div>
+      <div class="group">Kepribadian</div>
+      <div class="set col">
+        <div class="txt"><b>Mode Khin</b><small id="p-desc">Gaya ngomong Khin. Langsung kepakai, nggak perlu restart.</small></div>
+        <div class="chips" id="p-modes"></div>
+      </div>
+      <div class="group">Tampilan</div>
+      <div class="set">
+        <div class="txt"><b>Caption</b><small>Teks omongan Khin di bawah avatar</small></div>
+        <label class="switch"><input type="checkbox" id="s-caption"><span></span></label>
+      </div>
+      <div class="set col">
+        <div class="txt"><b>Background</b><small>"Tanpa background" = transparan, cocok buat OBS. Green screen buat aplikasi yang nggak bisa transparan.</small></div>
+        <div class="bg-group">Warna</div>
+        <div class="bgs" id="bg-colors"></div>
+        <div class="bg-group">Gambar</div>
+        <div class="bgs" id="bg-images"></div>
+        <input type="file" id="bg-file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden">
+      </div>
+      <div class="group">Ngobrol</div>
+      <div class="set">
+        <div class="txt"><b>Ngomong sendiri kalau sepi</b><small>Detik tanpa komentar sebelum Khin ngomong sendiri. 0 = mati</small></div>
+        <input type="number" class="num" id="s-proactive" min="0" max="600" step="1">
+      </div>
+      <div class="set">
+        <div class="txt"><b>Chat suara</b><small>Tombol mic muncul di chat. Tahan tombolnya (atau tahan Spasi) terus ngomong.</small></div>
+        <label class="switch"><input type="checkbox" id="s-voice"><span></span></label>
+      </div>
+      <div class="set sub" id="row-handsfree">
+        <div class="txt"><b>Dengar terus</b><small>Nggak perlu tahan tombol: klik mic sekali, Khin dengerin terus. Pakai headset kalau musik nyala.</small></div>
+        <label class="switch"><input type="checkbox" id="s-handsfree"><span></span></label>
+      </div>
+      <div class="set">
+        <div class="txt"><b>Mode layar</b><small>Tombol layar muncul di chat. Khin bisa lihat layar / jendela yang kamu bagikan.</small></div>
+        <label class="switch"><input type="checkbox" id="s-screen"><span></span></label>
+      </div>
+      <div class="set sub" id="row-screen-all">
+        <div class="txt"><b>Lihat layar juga waktu jawab komen</b><small>Kalau mati, Khin cuma lihat layar waktu kamu yang ngomong.</small></div>
+        <label class="switch"><input type="checkbox" id="s-screen-all"><span></span></label>
+      </div>
+      <div class="group">Suara Khin</div>
+      <div class="set col">
+        <div class="seg" id="v-engine" style="display:grid;grid-template-columns:1fr 1fr">
+          <button data-e="elevenlabs_tts">ElevenLabs</button>
+          <button data-e="fish_api_tts">Fish Audio</button>
+          <button data-e="gemini_tts">Google Gemini</button>
+          <button data-e="edge_tts">Edge (gratis)</button>
+        </div>
+        <div id="v-eleven" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+          <div class="voice-row">
+            <select id="v-eleven-voice"><option>Memuat suara...</option></select>
+            <button class="icon" id="v-eleven-preview" title="Dengar contoh suara">&#9654;</button>
+          </div>
+          <div class="note" id="v-eleven-msg" style="color:var(--warn)"></div>
+          <input type="text" id="v-eleven-id" placeholder="atau tempel Voice ID dari ElevenLabs" autocomplete="off" spellcheck="false">
+          <select id="v-eleven-model"></select>
+        </div>
+        <div id="v-fish" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+          <div class="voice-row">
+            <input type="text" id="v-fish-q" class="grow" placeholder="Cari suara publik (mis. anime, cewek)" autocomplete="off">
+            <button id="v-fish-search">Cari</button>
+            <button id="v-fish-mine" title="Suara di akun Fish Audio kamu">Punyaku</button>
+          </div>
+          <div class="voice-row">
+            <select id="v-fish-voice"><option value="">Suara bawaan Fish Audio</option></select>
+            <button class="icon" id="v-fish-preview" title="Dengar contoh suara">&#9654;</button>
+          </div>
+          <div class="note" id="v-fish-msg" style="color:var(--warn)"></div>
+          <input type="text" id="v-fish-id" placeholder="atau tempel Voice ID (reference_id) dari fish.audio" autocomplete="off" spellcheck="false">
+          <select id="v-fish-model"></select>
+          <select id="v-fish-latency"></select>
+        </div>
+        <div id="v-gemini" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+          <select id="v-gemini-voice"></select>
+          <select id="v-gemini-model"></select>
+          <div class="note">Pakai API key Gemini yang sama dengan otak Khin. Model TTS Gemini punya limit per menit; kalau kena, kalimat itu otomatis pakai suara Edge.</div>
+        </div>
+        <div id="v-edge" class="hidden">
+          <select id="v-edge-voice"><option>Memuat suara...</option></select>
+        </div>
+        <div class="row">
+          <button id="v-test" class="grow">&#9654; Tes suara</button>
+          <button id="v-save" class="primary grow">Pakai suara ini</button>
+        </div>
+        <div class="note" id="v-note"></div>
+      </div>
+
+      <div class="group">API key</div>
+      <div class="note" style="margin-top:6px">Disimpan di Mac ini aja (<code>~/.config/khin/keys.json</code>), nggak pernah ditampilin lagi. Langsung kepakai tanpa restart.</div>
+      <div id="keys"></div>
+
+      <div class="group">Lainnya</div>
+      <div class="set">
+        <div class="txt"><b>Suara preview</b><small>Matikan kalau OBS juga buka halaman live, biar nggak dobel</small></div>
+        <label class="switch"><input type="checkbox" id="s-sound"><span></span></label>
+      </div>
+      <div class="set col">
+        <div class="txt"><b>Pakai di OBS / aplikasi stream lain</b>
+          <small>Tambah <i>Browser Source</i>, tempel URL <code id="s-url"></code>, ukuran <span id="s-size"></span>.
+          Zoom, posisi, caption, dan background di sini langsung ikut berubah di OBS.</small></div>
+      </div>
+      <div class="set">
+        <div class="txt"><b>UI lama</b><small>Ganti karakter, riwayat chat, dll.</small></div>
+        <a href="/classic" target="_blank">Buka</a>
+      </div>
+    </div>
+  </div>
+
+  <section class="music">
+    <div class="drawer hidden" id="m-drawer">
+      <div class="row">
+        <input id="m-query" class="grow" type="text" placeholder="Judul lagu atau link YouTube" autocomplete="off">
+        <button class="primary" id="m-add">Putar</button>
+      </div>
+      <div class="opt"><span>Volume</span><input type="range" id="m-vol" min="0" max="100" class="grow"><span id="m-volv" style="width:26px;text-align:right"></span></div>
+      <div class="opt"><span class="grow">Terima request <code>!lagu judul</code> dari chat</span><label class="switch"><input type="checkbox" id="m-req"><span></span></label></div>
+      <div class="opt"><span class="grow">Putar otomatis kalau nggak ada request</span><label class="switch"><input type="checkbox" id="m-auto"><span></span></label></div>
+      <ul id="queue"></ul>
+      <div class="row"><button id="m-edit" class="grow">Edit daftar lagu otomatis</button></div>
+      <div id="m-editor" class="hidden">
+        <textarea id="m-playlist" placeholder="Satu judul / link YouTube per baris"></textarea>
+        <div class="row" style="margin-top:6px">
+          <button class="primary" id="m-save">Simpan</button>
+          <button id="m-default">Pakai bawaan</button>
+        </div>
+      </div>
+    </div>
+    <div class="bar">
+      <div class="disc" id="m-disc">&#9835;</div>
+      <div class="title"><b id="m-title">Nggak ada lagu</b><small id="m-by">Klik &#9650; buat request lagu</small></div>
+      <button class="icon" id="m-pause" title="Jeda / putar">&#10074;&#10074;</button>
+      <button class="icon" id="m-skip" title="Lewati">&#9197;</button>
+      <button class="icon ghost" id="m-toggle" title="Antrian & pengaturan lagu">&#9650;</button>
+    </div>
+  </section>
+</aside>
+
+<main>
+  <div class="toolbar">
+    <div class="seg" id="orient">
+      <button data-o="portrait"><span class="ratio-ico" style="width:8px;height:13px"></span>Potret 9:16</button>
+      <button data-o="landscape"><span class="ratio-ico" style="width:14px;height:8px"></span>Lanskap 16:9</button>
+    </div>
+    <div class="sep"></div>
+    <div class="zoom">
+      <button class="icon" id="z-out" title="Zoom out">&minus;</button>
+      <input type="range" id="z-range" min="20" max="400" step="1">
+      <button class="icon" id="z-in" title="Zoom in">+</button>
+      <output id="z-val">100%</output>
+      <button id="z-reset" title="Kembalikan zoom & posisi">Reset</button>
+    </div>
+    <div class="sep"></div>
+    <button class="icon" id="sound" title="Suara preview"></button>
+    <div class="url">
+      <code id="live-url"></code>
+      <button id="open-live" title="Buka di tab baru">&#8599;</button>
+      <button class="primary" id="copy">Salin URL</button>
+    </div>
+  </div>
+  <div class="stage" id="stage">
+    <div class="frame" id="frame">
+      <iframe id="preview" allow="autoplay" title="Preview avatar"></iframe>
+      <div class="grab" id="grab" title="Seret buat geser, scroll buat zoom"></div>
+    </div>
+    <div class="size" id="size"></div>
+    <div class="hint">Seret avatar buat geser &middot; scroll buat zoom</div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const LIVE_URL = location.origin + "/live";
+const STATES = {
+  idle: ["Belum terhubung", ""], connecting: ["Menghubungkan...", "wait"],
+  live: ["Live", "live"], offline: ["Belum live, nunggu...", "wait"],
+  live_ended: ["Live selesai", "wait"], not_found: ["Akun nggak ketemu", "err"],
+  error: ["Putus, nyambung lagi...", "err"], stopped: ["Terputus", ""],
+};
+const TAGS = { comment: "Komen", gift: "Gift", join: "Masuk", info: "Info", error: "Error", song: "Lagu", host: "Kamu" };
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+function toast(text) {
+  const t = $("toast"); t.textContent = text; t.classList.add("show");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+// ------------------------------------------------------------------ tabs
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  $("tab-chat").classList.toggle("hidden", b.dataset.tab !== "chat");
+  $("tab-settings").classList.toggle("hidden", b.dataset.tab !== "settings");
+});
+
+// ------------------------------------------------------------- tiktok
+function renderStatus(s) {
+  const key = s.running ? s.state : (s.state === "not_found" ? "not_found" : "idle");
+  const [label, cls] = STATES[key] || [s.state, ""];
+  $("state").textContent = s.username && key !== "idle" ? `${label} · @${s.username}` : label;
+  $("dot").className = "dot " + cls;
+  $("connect").disabled = false;
+  $("disconnect").disabled = !s.running;
+  if (!s.proxy_enabled) $("msg").textContent = "enable_proxy belum aktif di conf.yaml.";
+  for (const e of s.events || []) addEvent(e);
+}
+async function refresh() {
+  try { renderStatus(await api("/tiktok/api/status")); } catch (e) { $("state").textContent = "Server nggak merespons"; $("dot").className = "dot err"; }
+}
+$("connect").onclick = async () => {
+  const username = $("username").value.trim().replace(/^@/, "");
+  $("msg").textContent = "";
+  if (!username) { $("msg").textContent = "Isi username dulu."; return; }
+  localStorage.setItem("tiktokUsername", username);
+  $("connect").disabled = true;
+  try { await api("/tiktok/api/connect", { username }); } catch (e) { $("msg").textContent = e.message; }
+  refresh();
+};
+$("disconnect").onclick = async () => {
+  try { await api("/tiktok/api/disconnect", {}); } catch (e) { $("msg").textContent = e.message; }
+  refresh();
+};
+$("username").addEventListener("keydown", (e) => { if (e.key === "Enter") $("connect").click(); });
+
+// ---------------------------------------------------------------- chat
+const seen = new Set();
+const chat = $("chat");
+function nearBottom() { return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60; }
+function push(el) {
+  const stick = nearBottom();
+  $("chat-empty")?.remove();
+  chat.append(el);
+  while (chat.children.length > 300) chat.firstElementChild.remove();
+  if (stick) chat.scrollTop = chat.scrollHeight;
+}
+function addEvent(e) {
+  const key = e.time + "|" + e.kind + "|" + e.text;
+  if (seen.has(key)) return;
+  seen.add(key);
+  const row = document.createElement("div"); row.className = "ev";
+  const t = document.createElement("time"); t.textContent = e.time.slice(0, 5);
+  const tag = document.createElement("span"); tag.className = "tag " + e.kind; tag.textContent = TAGS[e.kind] || e.kind;
+  const txt = document.createElement("span"); txt.className = "t"; txt.textContent = e.text;
+  row.append(t, tag, txt); push(row);
+}
+function bubble(text, me) {
+  const b = document.createElement("div"); b.className = "bubble" + (me ? " me" : "");
+  const who = document.createElement("small"); who.textContent = me ? "Kamu" : "Khin";
+  const body = document.createElement("span"); body.textContent = text;
+  b.append(who, body); push(b); return body;
+}
+// Listen to the same connection as the avatar to show Khin's replies, and talk to her.
+let ws = null, aiLine = null, wsWasDown = false;
+function connectWs() {
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/proxy-ws");
+  ws.onopen = () => {
+    // Server restarted: the avatar preview does not reconnect by itself, reload it
+    // (otherwise nothing plays Khin's voice).
+    if (wsWasDown) { wsWasDown = false; try { iframe.contentWindow.location.reload(); } catch {} toast("Server nyambung lagi"); }
+  };
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.type === "control" && m.text === "conversation-chain-start") { aiLine = null; setAiBusy(true); }
+    if (m.type === "control" && m.text === "conversation-chain-end") { aiLine = null; setAiBusy(false); }
+    if (m.type === "interrupt-signal") setAiBusy(false);
+    if (m.type === "audio" && m.display_text && m.display_text.text) {
+      const text = m.display_text.text.trim();
+      if (!text) return;
+      if (!aiLine) aiLine = bubble(text, false);
+      else { aiLine.textContent += " " + text; if (nearBottom()) chat.scrollTop = chat.scrollHeight; }
+    }
+  };
+  ws.onclose = () => { wsWasDown = true; setTimeout(connectWs, 2000); };
+}
+connectWs();
+function sayToKhin(text, voice) {
+  if (!ws || ws.readyState !== 1) { toast("Belum nyambung ke server, coba lagi"); return false; }
+  ws.send(JSON.stringify({ type: "text-input", text, from_host: true }));
+  bubble((voice ? "🎤 " : "") + text, true); aiLine = null;
+  return true;
+}
+$("send").onclick = () => {
+  const text = $("say").value.trim();
+  if (!text) return;
+  if (sayToKhin(text, false)) $("say").value = "";
+};
+$("say").addEventListener("keydown", (e) => { if (e.key === "Enter") $("send").click(); });
+
+// ------------------------------------------------------------- view / preview
+let view = null, saveTimer = null, lastReload = null;
+let previewSound = localStorage.getItem("khinPreviewMuted") !== "1";
+const frame = $("frame"), iframe = $("preview");
+
+function liveView() { try { return iframe.contentWindow.__khinView; } catch { return null; } }
+function pushToPreview() { const v = liveView(); if (v && view) v.apply(view); }
+function saveView(patch, now) {
+  Object.assign(view, patch);
+  pushToPreview(); renderView();
+  clearTimeout(saveTimer);
+  const send = async () => {
+    try {
+      const s = await api("/studio/api/view", patch === null ? view : { ...view });
+      if (s.reload_key !== lastReload) { lastReload = s.reload_key; iframe.contentWindow?.location.reload(); }
+      view.reload_key = s.reload_key;
+    } catch (e) { toast("Gagal nyimpen: " + e.message); }
+  };
+  if (now) send(); else saveTimer = setTimeout(send, 250);
+}
+function layoutFrame() {
+  if (!view) return;
+  const st = $("stage"), pad = 40;
+  const W = st.clientWidth - pad, H = st.clientHeight - pad - 20;
+  const r = view.orientation === "landscape" ? 16 / 9 : 9 / 16;
+  let w = W, h = W / r;
+  if (h > H) { h = H; w = H * r; }
+  frame.style.width = Math.max(50, Math.floor(w)) + "px";
+  frame.style.height = Math.max(50, Math.floor(h)) + "px";
+}
+function renderView() {
+  document.querySelectorAll("#orient button").forEach((b) => b.classList.toggle("on", b.dataset.o === view.orientation));
+  const z = Math.round(view.zoom * 100);
+  if (document.activeElement !== $("z-range")) $("z-range").value = z;
+  $("z-val").textContent = z + "%";
+  $("s-caption").checked = view.caption;
+  document.querySelectorAll(".bgs button[data-bg]").forEach((b) => b.classList.toggle("on", b.dataset.bg === view.background));
+  const custom = view.background.startsWith("color:");
+  const ct = $("bg-custom"); if (ct) { ct.classList.toggle("on", custom); if (custom) ct.querySelector(".th").style.background = view.background.slice(6); }
+  if (document.activeElement !== $("s-proactive")) $("s-proactive").value = view.proactive_idle_seconds;
+  const size = view.orientation === "landscape" ? "1920 × 1080" : "1080 × 1920";
+  $("size").textContent = "Ukuran OBS: " + size;
+  $("s-size").textContent = size;
+  layoutFrame();
+}
+function renderSound() {
+  $("sound").innerHTML = previewSound
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>'
+    : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+  $("sound").style.color = previewSound ? "var(--text)" : "var(--err)";
+  $("sound").title = previewSound ? "Suara preview nyala (klik buat matiin)" : "Suara preview mati (klik buat nyalain)";
+  $("s-sound").checked = previewSound;
+  localStorage.setItem("khinPreviewMuted", previewSound ? "0" : "1");
+  liveView()?.setMuted(!previewSound);
+}
+
+document.querySelectorAll("#orient button").forEach((b) => b.onclick = () => saveView({ orientation: b.dataset.o }));
+const setZoom = (z) => saveView({ zoom: Math.min(4, Math.max(0.2, Math.round(z * 100) / 100)) });
+$("z-range").oninput = () => setZoom($("z-range").value / 100);
+$("z-in").onclick = () => setZoom(view.zoom * 1.1);
+$("z-out").onclick = () => setZoom(view.zoom / 1.1);
+$("z-reset").onclick = () => saveView({ zoom: 1, x: 0, y: 0 });
+$("s-caption").onchange = () => saveView({ caption: $("s-caption").checked });
+// Backgrounds: presets + images from the server, plus a custom color and your own image.
+let bgCss = {};
+function bgTile(item, cls) {
+  const b = document.createElement("button"); b.dataset.bg = item.id; b.title = item.label;
+  const th = document.createElement("div"); th.className = "th" + (cls ? " " + cls : "");
+  if (!cls) th.style.background = item.css;
+  const lb = document.createElement("div"); lb.className = "lb"; lb.textContent = item.label;
+  b.append(th, lb);
+  b.onclick = () => setBackground(item.id, item.css);
+  return b;
+}
+function setBackground(id, css) { bgCss[id] = css; saveView({ background: id, background_css: css }); }
+async function loadBackgrounds() {
+  let list = [];
+  try { list = await api("/studio/api/backgrounds"); } catch { return; }
+  const colors = $("bg-colors"), images = $("bg-images");
+  colors.innerHTML = ""; images.innerHTML = "";
+  for (const item of list) {
+    bgCss[item.id] = item.css;
+    if (item.image) images.append(bgTile(item));
+    else colors.append(bgTile(item, item.id === "transparent" ? "none" : ""));
+  }
+  // custom color
+  const c = document.createElement("button"); c.id = "bg-custom"; c.title = "Pilih warna sendiri";
+  c.innerHTML = '<div class="th" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"><input type="color" value="#7f5af0"></div><div class="lb">Warna lain</div>';
+  const picker = c.querySelector("input");
+  let colorTimer = null;
+  picker.oninput = () => { clearTimeout(colorTimer); const v = picker.value; colorTimer = setTimeout(() => setBackground("color:" + v, v), 80); };
+  colors.append(c);
+  // upload
+  const up = document.createElement("button"); up.title = "Upload gambar sendiri";
+  up.innerHTML = '<div class="th add">+</div><div class="lb">Upload</div>';
+  up.onclick = () => $("bg-file").click();
+  images.append(up);
+  renderView();
+}
+$("bg-file").onchange = async () => {
+  const file = $("bg-file").files[0]; $("bg-file").value = "";
+  if (!file) return;
+  if (file.size > 15 * 1024 * 1024) { toast("Gambar maksimal 15 MB"); return; }
+  toast("Upload gambar...");
+  try {
+    const res = await fetch("/studio/api/backgrounds/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+    Object.assign(view, data.view); pushToPreview();
+    await loadBackgrounds(); toast("Background dipasang");
+  } catch (e) { toast("Gagal upload: " + e.message); }
+};
+$("s-proactive").onchange = () => saveView({ proactive_idle_seconds: Math.max(0, parseInt($("s-proactive").value, 10) || 0) }, true);
+$("sound").onclick = () => { previewSound = !previewSound; renderSound(); if (previewSound) liveView()?.unlock(); };
+$("s-sound").onchange = () => { previewSound = $("s-sound").checked; renderSound(); };
+
+// Drag to move, wheel to zoom (on the preview).
+const grab = $("grab");
+let drag = null;
+grab.addEventListener("pointerdown", (e) => {
+  liveView()?.unlock();
+  drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+  grab.setPointerCapture(e.pointerId); grab.classList.add("dragging");
+});
+grab.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const w = frame.clientWidth, h = frame.clientHeight;
+  saveView({ x: +(drag.vx + (e.clientX - drag.x) / (w / 2)).toFixed(4), y: +(drag.vy - (e.clientY - drag.y) / (h / 2)).toFixed(4) });
+});
+const endDrag = () => { drag = null; grab.classList.remove("dragging"); };
+grab.addEventListener("pointerup", endDrag);
+grab.addEventListener("pointercancel", endDrag);
+grab.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  setZoom(view.zoom * Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
+grab.addEventListener("dblclick", () => saveView({ zoom: 1, x: 0, y: 0 }));
+iframe.addEventListener("load", () => { pushToPreview(); renderSound(); });
+window.addEventListener("resize", layoutFrame);
+
+$("live-url").textContent = LIVE_URL.replace(/^https?:\/\//, "");
+$("s-url").textContent = LIVE_URL;
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(LIVE_URL); }
+  catch {
+    const ta = document.createElement("textarea"); ta.value = LIVE_URL; document.body.append(ta);
+    ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  toast("URL disalin: " + LIVE_URL);
+};
+$("open-live").onclick = () => window.open(LIVE_URL, "_blank");
+
+// ------------------------------------------------------- voice & screen mode
+const modes = {
+  voice: localStorage.getItem("khinVoice") === "1",
+  handsfree: localStorage.getItem("khinHandsfree") === "1",
+  screen: localStorage.getItem("khinScreen") === "1",
+  screenAll: localStorage.getItem("khinScreenAll") !== "0",
+};
+let aiBusy = false, aiBusyTimer = null;
+function setAiBusy(b) {
+  clearTimeout(aiBusyTimer);
+  if (b) { aiBusy = true; renderMic(); return; }
+  aiBusyTimer = setTimeout(() => { aiBusy = false; renderMic(); }, 700); // let the last words fade
+}
+function saveModes() {
+  localStorage.setItem("khinVoice", modes.voice ? "1" : "0");
+  localStorage.setItem("khinHandsfree", modes.handsfree ? "1" : "0");
+  localStorage.setItem("khinScreen", modes.screen ? "1" : "0");
+  localStorage.setItem("khinScreenAll", modes.screenAll ? "1" : "0");
+}
+function renderModes() {
+  $("s-voice").checked = modes.voice; $("s-handsfree").checked = modes.handsfree;
+  $("s-screen").checked = modes.screen; $("s-screen-all").checked = modes.screenAll;
+  $("row-handsfree").classList.toggle("hidden", !modes.voice);
+  $("row-screen-all").classList.toggle("hidden", !modes.screen);
+  $("mic").classList.toggle("hidden", !modes.voice);
+  $("screen-btn").classList.toggle("hidden", !modes.screen);
+  $("mic").title = modes.handsfree ? "Klik buat mulai / berhenti dengerin" : "Tahan buat ngomong (atau tahan Spasi)";
+  renderMic(); renderScreenPill();
+}
+$("s-voice").onchange = () => { modes.voice = $("s-voice").checked; if (!modes.voice) micOff(); saveModes(); renderModes(); };
+$("s-handsfree").onchange = () => { modes.handsfree = $("s-handsfree").checked; micOff(); saveModes(); renderModes(); };
+$("s-screen").onchange = () => { modes.screen = $("s-screen").checked; if (!modes.screen) stopScreen(); saveModes(); renderModes(); };
+$("s-screen-all").onchange = () => { modes.screenAll = $("s-screen-all").checked; saveModes(); sendFrame(); };
+
+// --- microphone: push-to-talk (hold) or hands-free (simple voice detection)
+const mic = { stream: null, ctx: null, node: null, rec: false, listening: false, buf: [], pre: [], loud: 0, quiet: 0, floor: 0.01, busySending: false };
+async function micInit() {
+  if (mic.stream) return true;
+  try {
+    mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) { toast("Mic nggak bisa dipakai: " + e.message); return false; }
+  mic.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = mic.ctx.createMediaStreamSource(mic.stream);
+  mic.node = mic.ctx.createScriptProcessor(4096, 1, 1);
+  mic.node.onaudioprocess = (e) => onAudio(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(mic.node); mic.node.connect(mic.ctx.destination);
+  return true;
+}
+function micRelease() {
+  if (mic.stream) mic.stream.getTracks().forEach((t) => t.stop());
+  if (mic.ctx) mic.ctx.close().catch(() => {});
+  mic.stream = mic.ctx = mic.node = null;
+}
+function rms(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * a[i]; return Math.sqrt(s / a.length); }
+function onAudio(chunk) {
+  const level = rms(chunk);
+  $("mic").style.setProperty("--lvl", (1 + Math.min(0.35, level * 6)).toFixed(2));
+  if (!modes.handsfree) { if (mic.rec) mic.buf.push(chunk); return; }
+  if (!mic.listening || aiBusy || mic.busySending) { mic.pre = []; mic.loud = 0; if (mic.rec) finishUtterance(false); return; }
+  const thr = Math.max(0.012, mic.floor * 3);
+  if (!mic.rec) {
+    mic.floor = mic.floor * 0.97 + Math.min(level, 0.05) * 0.03;
+    mic.pre.push(chunk); if (mic.pre.length > 4) mic.pre.shift();
+    mic.loud = level > thr ? mic.loud + 1 : 0;
+    if (mic.loud >= 2) { mic.rec = true; mic.buf = mic.pre.slice(); mic.pre = []; mic.quiet = 0; renderMic(); }
+  } else {
+    mic.buf.push(chunk);
+    mic.quiet = level > thr ? 0 : mic.quiet + 1;
+    const secs = mic.buf.length * 4096 / mic.ctx.sampleRate;
+    if (mic.quiet * 4096 / mic.ctx.sampleRate > 0.9 || secs > 20) finishUtterance(true);
+  }
+}
+function to16k(chunks, rate) {
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const all = new Float32Array(total); let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  const ratio = rate / 16000, out = new Float32Array(Math.floor(total / ratio));
+  for (let i = 0; i < out.length; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(total, Math.floor((i + 1) * ratio));
+    let s = 0; for (let j = a; j < b; j++) s += all[j]; out[i] = s / Math.max(1, b - a);
+  }
+  return out;
+}
+async function finishUtterance(send) {
+  const chunks = mic.buf, rate = mic.ctx ? mic.ctx.sampleRate : 48000;
+  mic.rec = false; mic.buf = []; mic.quiet = 0; mic.loud = 0; renderMic();
+  if (!send || !chunks.length) return;
+  const pcm = to16k(chunks, rate);
+  if (pcm.length < 16000 * 0.35) return; // too short
+  mic.busySending = true; renderMic();
+  try {
+    const res = await fetch("/studio/api/transcribe", { method: "POST", body: pcm.buffer });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "HTTP " + res.status);
+    if (data.text) sayToKhin(data.text, true);
+    else if (!modes.handsfree) toast("Suaranya nggak kedengeran, coba lagi");
+  } catch (e) { toast(e.message); }
+  mic.busySending = false; renderMic();
+}
+function renderMic() {
+  const b = $("mic");
+  b.classList.toggle("rec", mic.rec);
+  b.classList.toggle("listen", modes.handsfree && mic.listening);
+  b.classList.toggle("wait", mic.busySending || (modes.handsfree && mic.listening && aiBusy));
+}
+async function pttStart() {
+  if (modes.handsfree || mic.rec) return;
+  if (!(await micInit())) return;
+  liveView()?.unlock();
+  mic.buf = []; mic.rec = true; renderMic();
+}
+function pttEnd() { if (!modes.handsfree && mic.rec) finishUtterance(true); }
+function micOff() { mic.listening = false; if (mic.rec) finishUtterance(false); micRelease(); renderMic(); }
+$("mic").addEventListener("pointerdown", async (e) => {
+  e.preventDefault();
+  if (modes.handsfree) {
+    if (mic.listening) { micOff(); toast("Khin berhenti dengerin"); return; }
+    if (!(await micInit())) return;
+    liveView()?.unlock();
+    mic.listening = true; mic.floor = 0.01; renderMic(); toast("Khin dengerin kamu...");
+    return;
+  }
+  $("mic").setPointerCapture(e.pointerId); pttStart();
+});
+$("mic").addEventListener("pointerup", pttEnd);
+$("mic").addEventListener("pointercancel", pttEnd);
+const typing = () => ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && modes.voice && !modes.handsfree && !typing() && !e.repeat) { e.preventDefault(); pttStart(); }
+});
+document.addEventListener("keyup", (e) => { if (e.code === "Space" && modes.voice && !modes.handsfree && !typing()) pttEnd(); });
+
+// --- screen: share a screen/window, send a small frame every few seconds
+const scr = { stream: null, video: null, timer: null };
+async function startScreen() {
+  try {
+    scr.stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 5 }, audio: false });
+  } catch (e) { if (e.name !== "NotAllowedError") toast("Gagal bagikan layar: " + e.message); return; }
+  scr.video = document.createElement("video"); scr.video.muted = true; scr.video.playsInline = true;
+  scr.video.srcObject = scr.stream; await scr.video.play().catch(() => {});
+  scr.stream.getVideoTracks()[0].addEventListener("ended", stopScreen);
+  scr.timer = setInterval(sendFrame, 4000);
+  setTimeout(sendFrame, 500);
+  renderScreenPill(); toast("Khin sekarang bisa lihat layar kamu");
+}
+function stopScreen() {
+  if (!scr.stream) return;
+  clearInterval(scr.timer); scr.stream.getTracks().forEach((t) => t.stop());
+  scr.stream = scr.video = null;
+  api("/studio/api/screen/stop", {}).catch(() => {});
+  renderScreenPill();
+}
+function sendFrame() {
+  const v = scr.video; if (!v || !v.videoWidth) return;
+  const scale = Math.min(1, 1280 / v.videoWidth);
+  const c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  api("/studio/api/screen", { frame: c.toDataURL("image/jpeg", 0.6), all: modes.screenAll }).catch(() => {});
+}
+function renderScreenPill() {
+  $("screen-btn").classList.toggle("on", !!scr.stream);
+  $("screen-btn").title = scr.stream ? "Berhenti bagikan layar" : "Bagikan layar ke Khin";
+  const box = $("modes"); box.innerHTML = "";
+  if (!scr.stream) return;
+  const pill = document.createElement("div"); pill.className = "mode-pill";
+  const vid = document.createElement("video"); vid.muted = true; vid.autoplay = true; vid.srcObject = scr.stream;
+  const t = document.createElement("span"); t.textContent = "Khin lagi lihat layar kamu";
+  const stop = document.createElement("button"); stop.textContent = "Stop"; stop.onclick = stopScreen;
+  pill.append(vid, t, stop); box.append(pill);
+}
+$("screen-btn").onclick = () => (scr.stream ? stopScreen() : startScreen());
+window.addEventListener("beforeunload", () => { if (scr.stream) navigator.sendBeacon("/studio/api/screen/stop"); });
+renderModes();
+
+// ------------------------------------------------------------- voice settings
+const voice = { state: null, engine: "elevenlabs_tts", eleven: [], edge: [], audio: null };
+function playUrl(url) {
+  if (voice.audio) voice.audio.pause();
+  voice.audio = new Audio(url); voice.audio.play().catch((e) => toast("Gagal muter: " + e.message));
+}
+function renderVoiceEngine() {
+  document.querySelectorAll("#v-engine button").forEach((b) => b.classList.toggle("on", b.dataset.e === voice.engine));
+  $("v-eleven").classList.toggle("hidden", voice.engine !== "elevenlabs_tts");
+  $("v-fish").classList.toggle("hidden", voice.engine !== "fish_api_tts");
+  $("v-gemini").classList.toggle("hidden", voice.engine !== "gemini_tts");
+  if (voice.engine === "fish_api_tts" && !voice.fishLoaded) loadFish("");
+  $("v-edge").classList.toggle("hidden", voice.engine !== "edge_tts");
+}
+function chosenVoice() {
+  const id = $("v-eleven-id").value.trim() || $("v-eleven-voice").value;
+  return {
+    engine: voice.engine,
+    eleven_voice_id: id,
+    eleven_model_id: $("v-eleven-model").value,
+    edge_voice: $("v-edge-voice").value,
+    fish_reference_id: $("v-fish-id").value.trim() || $("v-fish-voice").value,
+    fish_model: $("v-fish-model").value,
+    fish_latency: $("v-fish-latency").value,
+    gemini_voice: $("v-gemini-voice").value,
+    gemini_model: $("v-gemini-model").value,
+  };
+}
+function voiceLabel(st) {
+  if (st.engine === "gemini_tts") return "Google Gemini · " + st.gemini_voice + " · " + st.gemini_model;
+  if (st.engine === "fish_api_tts") {
+    const v = (voice.fish || []).find((x) => x.id === st.fish_reference_id);
+    return "Fish Audio · " + (v ? v.name : (st.fish_reference_id || "suara bawaan")) + " · " + st.fish_model;
+  }
+  if (st.engine === "edge_tts") {
+    const v = voice.edge.find((x) => x.id === st.edge_voice);
+    return "Edge · " + (v ? v.label : st.edge_voice);
+  }
+  const v = voice.eleven.find((x) => x.id === st.eleven_voice_id);
+  const m = (st.eleven_models || []).find((x) => x.id === st.eleven_model_id);
+  return "ElevenLabs · " + (v ? v.name : st.eleven_voice_id) + (m ? " · " + m.label.split(" —")[0] : "");
+}
+function fillElevenSelect() {
+  const sel = $("v-eleven-voice"), cur = voice.state.eleven_voice_id;
+  sel.innerHTML = "";
+  const groups = {};
+  for (const v of voice.eleven) (groups[v.category || "lainnya"] ||= []).push(v);
+  const names = { cloned: "Suara kamu (clone)", generated: "Suara buatan", professional: "Profesional", premade: "Bawaan ElevenLabs" };
+  for (const [cat, list] of Object.entries(groups)) {
+    const g = document.createElement("optgroup"); g.label = names[cat] || cat;
+    for (const v of list) {
+      const o = document.createElement("option"); o.value = v.id;
+      o.textContent = v.name + (v.desc ? " — " + v.desc : ""); g.append(o);
+    }
+    sel.append(g);
+  }
+  if (cur && !voice.eleven.some((v) => v.id === cur)) {
+    const o = document.createElement("option"); o.value = cur; o.textContent = "Suara sekarang (" + cur + ")";
+    sel.prepend(o);
+  }
+  sel.value = cur;
+}
+function fillSelect(sel, items, current) {
+  sel.innerHTML = "";
+  for (const it of items) { const o = document.createElement("option"); o.value = it.id; o.textContent = it.label; sel.append(o); }
+  if (current && ![...sel.options].some((o) => o.value === current)) {
+    const o = document.createElement("option"); o.value = current; o.textContent = current; sel.prepend(o);
+  }
+  if (current !== undefined) sel.value = current;
+}
+async function loadFish(q) {
+  voice.fishLoaded = true;
+  $("v-fish-msg").textContent = "Memuat...";
+  let r;
+  try { r = await api("/studio/api/voice/fish" + (q ? "?q=" + encodeURIComponent(q) : "")); }
+  catch (e) { $("v-fish-msg").textContent = e.message; return; }
+  voice.fish = r.voices || [];
+  const sel = $("v-fish-voice"), cur = $("v-fish-id").value.trim() || voice.state.fish_reference_id;
+  sel.innerHTML = '<option value="">Suara bawaan Fish Audio</option>';
+  for (const v of voice.fish) {
+    const o = document.createElement("option"); o.value = v.id; o.textContent = v.name + (v.desc ? " — " + v.desc : ""); sel.append(o);
+  }
+  if (cur && !voice.fish.some((v) => v.id === cur)) {
+    const o = document.createElement("option"); o.value = cur; o.textContent = "Suara sekarang (" + cur + ")"; sel.insertBefore(o, sel.options[1] || null);
+  }
+  sel.value = cur || "";
+  $("v-fish-msg").textContent = r.message || (q ? voice.fish.length + " suara ketemu" : "");
+}
+$("v-fish-search").onclick = () => loadFish($("v-fish-q").value.trim());
+$("v-fish-q").addEventListener("keydown", (e) => { if (e.key === "Enter") $("v-fish-search").click(); });
+$("v-fish-mine").onclick = () => { $("v-fish-q").value = ""; loadFish(""); };
+$("v-fish-voice").onchange = () => { $("v-fish-id").value = ""; };
+$("v-fish-preview").onclick = () => {
+  const v = (voice.fish || []).find((x) => x.id === $("v-fish-voice").value);
+  if (v && v.preview) playUrl(v.preview); else toast("Suara ini nggak punya contoh, pakai Tes suara");
+};
+async function loadVoice() {
+  try { voice.state = await api("/studio/api/voice"); } catch { $("v-note").textContent = "Gagal baca pengaturan suara"; return; }
+  voice.engine = voice.state.engine; renderVoiceEngine();
+  const ms = $("v-eleven-model"); ms.innerHTML = "";
+  for (const m of voice.state.eleven_models) { const o = document.createElement("option"); o.value = m.id; o.textContent = m.label; ms.append(o); }
+  if (![...ms.options].some((o) => o.value === voice.state.eleven_model_id)) {
+    const o = document.createElement("option"); o.value = voice.state.eleven_model_id; o.textContent = voice.state.eleven_model_id; ms.append(o);
+  }
+  ms.value = voice.state.eleven_model_id;
+  fillSelect($("v-fish-model"), voice.state.fish_models, voice.state.fish_model);
+  fillSelect($("v-fish-latency"), voice.state.fish_latencies, voice.state.fish_latency);
+  fillSelect($("v-gemini-voice"), voice.state.gemini_voices, voice.state.gemini_voice);
+  fillSelect($("v-gemini-model"), [{ id: voice.state.gemini_model, label: voice.state.gemini_model }], voice.state.gemini_model);
+  $("v-fish-id").value = "";
+  if (voice.state.fish_reference_id) {
+    const sel = $("v-fish-voice");
+    if (![...sel.options].some((o) => o.value === voice.state.fish_reference_id)) {
+      const o = document.createElement("option"); o.value = voice.state.fish_reference_id; o.textContent = "Suara sekarang (" + voice.state.fish_reference_id + ")"; sel.append(o);
+    }
+    sel.value = voice.state.fish_reference_id;
+  }
+  api("/studio/api/voice/gemini").then((models) => fillSelect($("v-gemini-model"), models.map((m) => ({ id: m, label: m })), voice.state.gemini_model)).catch(() => {});
+  $("v-note").textContent = "Suara aktif: " + voiceLabel(voice.state);
+  const [el, ed] = await Promise.all([
+    api("/studio/api/voice/eleven").catch(() => ({ ok: false, voices: [], message: "Gagal ambil daftar" })),
+    api("/studio/api/voice/edge").catch(() => []),
+  ]);
+  voice.eleven = el.voices || [];
+  fillElevenSelect();
+  $("v-eleven-msg").textContent = el.ok ? "" : (el.message || "Daftar suara ElevenLabs nggak bisa diambil");
+  voice.edge = ed;
+  const es = $("v-edge-voice"); es.innerHTML = "";
+  for (const v of ed) { const o = document.createElement("option"); o.value = v.id; o.textContent = v.label; es.append(o); }
+  if (![...es.options].some((o) => o.value === voice.state.edge_voice)) {
+    const o = document.createElement("option"); o.value = voice.state.edge_voice; o.textContent = voice.state.edge_voice; es.prepend(o);
+  }
+  es.value = voice.state.edge_voice;
+  $("v-note").textContent = "Suara aktif: " + voiceLabel(voice.state);
+}
+document.querySelectorAll("#v-engine button").forEach((b) => b.onclick = () => { voice.engine = b.dataset.e; renderVoiceEngine(); });
+$("v-eleven-voice").onchange = () => { $("v-eleven-id").value = ""; };
+$("v-eleven-preview").onclick = () => {
+  const v = voice.eleven.find((x) => x.id === $("v-eleven-voice").value);
+  if (v && v.preview) playUrl(v.preview); else toast("Suara ini nggak punya contoh, pakai Tes suara");
+};
+$("v-test").onclick = async () => {
+  $("v-test").disabled = true; $("v-test").textContent = "Bikin contoh...";
+  try { const r = await api("/studio/api/voice/test", chosenVoice()); playUrl(r.url); }
+  catch (e) { toast(e.message); }
+  $("v-test").disabled = false; $("v-test").innerHTML = "&#9654; Tes suara";
+};
+$("v-save").onclick = async () => {
+  const body = chosenVoice();
+  if (body.engine === "elevenlabs_tts" && !body.eleven_voice_id) { toast("Pilih suara dulu"); return; }
+  if (body.engine === "fish_api_tts" && !keyIsSet("FISH_API_KEY")) { toast("Isi API key Fish Audio dulu (di bawah)"); return; }
+  $("v-save").disabled = true;
+  try {
+    const r = await api("/studio/api/voice", body);
+    voice.state = r.voice; $("v-eleven-id").value = ""; $("v-fish-id").value = ""; fillElevenSelect();
+    $("v-note").textContent = "Suara aktif: " + voiceLabel(voice.state);
+    toast("Suara Khin diganti");
+  } catch (e) { toast(e.message); }
+  $("v-save").disabled = false;
+};
+
+// ------------------------------------------------------------------ API keys
+let keyList = [];
+const keyIsSet = (name) => keyList.some((k) => k.name === name && k.set);
+function renderKeys(list) {
+  keyList = list;
+  const box = $("keys"); box.innerHTML = "";
+  for (const k of list) {
+    const card = document.createElement("div"); card.className = "key";
+    const head = document.createElement("div"); head.className = "head";
+    const b = document.createElement("b"); b.textContent = k.label;
+    const chip = document.createElement("span"); chip.className = "chip" + (k.set ? " ok" : "");
+    chip.textContent = k.set ? "Terpasang " + k.hint : "Belum diisi";
+    const link = document.createElement("a"); link.href = k.link; link.target = "_blank"; link.rel = "noopener"; link.textContent = "Ambil key";
+    head.append(b, chip, link);
+    const use = document.createElement("small");
+    use.textContent = k.use + (k.source === "env" ? " · key dari ~/.zshenv" : k.source === "studio" ? " · key disimpan di studio" : "");
+    const row = document.createElement("div"); row.className = "row";
+    const inp = document.createElement("input"); inp.type = "password"; inp.autocomplete = "off"; inp.spellcheck = false;
+    inp.placeholder = k.set ? "Tempel key baru buat ganti" : "Tempel API key di sini";
+    const save = document.createElement("button"); save.className = "primary"; save.textContent = "Simpan";
+    const test = document.createElement("button"); test.textContent = "Tes";
+    row.append(inp, save, test);
+    const res = document.createElement("div"); res.className = "res";
+    card.append(head, use, row, res);
+    if (k.source === "studio") {
+      const rm = document.createElement("button"); rm.className = "ghost"; rm.style.alignSelf = "flex-start"; rm.style.padding = "0";
+      rm.style.fontSize = "12px"; rm.textContent = "Hapus key yang disimpan di sini";
+      rm.onclick = async () => {
+        if (!confirm("Hapus API key " + k.label + " yang disimpan di studio?")) return;
+        try { const r = await api("/studio/api/keys", { name: k.name, value: "" }); renderKeys(r.keys); toast("Key dihapus"); }
+        catch (e) { toast(e.message); }
+      };
+      card.append(rm);
+    }
+    const show = (ok, msg) => { res.className = "res " + (ok ? "ok" : "bad"); res.textContent = msg; };
+    save.onclick = async () => {
+      const value = inp.value.trim();
+      if (!value) { show(false, "Tempel API key dulu"); return; }
+      save.disabled = test.disabled = true; show(true, "Ngecek & nyimpen...");
+      try {
+        const r = await api("/studio/api/keys", { name: k.name, value });
+        renderKeys(r.keys); toast(r.warning || (k.label + " tersimpan & langsung dipakai"));
+        if (k.name === "ELEVENLABS_API_KEY") loadVoice();
+        if (k.name === "FISH_API_KEY") loadFish("");
+      } catch (e) { show(false, e.message); save.disabled = test.disabled = false; }
+    };
+    test.onclick = async () => {
+      test.disabled = true; show(true, "Ngecek...");
+      try { const r = await api("/studio/api/keys/test", { name: k.name, value: inp.value.trim() }); show(r.ok, r.message); }
+      catch (e) { show(false, e.message); }
+      test.disabled = false;
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") save.click(); });
+    box.append(card);
+  }
+}
+async function loadKeys() { try { renderKeys(await api("/studio/api/keys")); } catch {} }
+
+// ---------------------------------------------------------------- music
+let volTimer = null, playlistDefault = "";
+function renderMusic(m) {
+  for (const e of m.events || []) addEvent(e);
+  $("m-req").checked = m.requests_enabled;
+  $("m-auto").checked = m.auto_play;
+  if (document.activeElement !== $("m-vol")) { $("m-vol").value = m.volume; $("m-volv").textContent = m.volume; }
+  playlistDefault = m.default_playlist;
+  if ($("m-editor").classList.contains("hidden")) $("m-playlist").value = m.auto_playlist;
+  $("m-title").textContent = m.current ? m.current.title : "Nggak ada lagu";
+  $("m-by").textContent = m.current ? (m.current.auto ? "lagu otomatis" : "request: " + m.current.by)
+    : (m.queue.length ? m.queue.length + " lagu di antrian" : "Klik ▲ buat request lagu");
+  $("m-disc").classList.toggle("spin", !!m.current && !m.paused);
+  $("m-pause").innerHTML = m.paused ? "&#9654;" : "&#10074;&#10074;";
+  $("m-pause").disabled = !m.current;
+  $("m-skip").disabled = !m.current && !m.queue.length;
+  const q = $("queue"); q.innerHTML = "";
+  m.queue.forEach((song, i) => {
+    const li = document.createElement("li");
+    const t = document.createElement("span"); t.className = "t"; t.textContent = (i + 1) + ". " + song.title;
+    const by = document.createElement("small"); by.textContent = song.by;
+    const rm = document.createElement("button"); rm.textContent = "Hapus"; rm.onclick = () => musicApi("remove", { index: i });
+    li.append(t, by, rm); q.append(li);
+  });
+}
+async function musicApi(action, body) {
+  try { renderMusic(await api("/tiktok/api/music/" + action, body || {})); } catch (e) { toast(e.message); }
+}
+async function refreshMusic() { try { renderMusic(await api("/tiktok/api/music")); } catch (e) {} }
+$("m-toggle").onclick = () => {
+  const open = $("m-drawer").classList.toggle("hidden") === false;
+  $("m-toggle").innerHTML = open ? "&#9660;" : "&#9650;";
+  if (open) $("m-query").focus();
+};
+$("m-req").onchange = () => musicApi("settings", { requests_enabled: $("m-req").checked });
+$("m-auto").onchange = () => musicApi("settings", { auto_play: $("m-auto").checked });
+$("m-edit").onclick = () => {
+  const hidden = $("m-editor").classList.toggle("hidden");
+  $("m-edit").textContent = hidden ? "Edit daftar lagu otomatis" : "Tutup daftar lagu";
+};
+$("m-save").onclick = async () => { await musicApi("settings", { auto_playlist: $("m-playlist").value }); $("m-edit").click(); toast("Daftar lagu disimpan"); };
+$("m-default").onclick = () => { $("m-playlist").value = playlistDefault; };
+$("m-pause").onclick = () => { liveView()?.unlock(); musicApi("pause"); };
+$("m-skip").onclick = () => musicApi("skip");
+$("m-vol").oninput = () => {
+  $("m-volv").textContent = $("m-vol").value;
+  clearTimeout(volTimer); volTimer = setTimeout(() => musicApi("settings", { volume: +$("m-vol").value }), 200);
+};
+$("m-add").onclick = async () => {
+  const query = $("m-query").value.trim(); if (!query) return;
+  liveView()?.unlock();
+  $("m-add").disabled = true; await musicApi("request", { query }); $("m-add").disabled = false; $("m-query").value = "";
+};
+$("m-query").addEventListener("keydown", (e) => { if (e.key === "Enter") $("m-add").click(); });
+
+// ---------------------------------------------------------------- personality mode
+let persona = null;
+function renderPersona() {
+  const box = $("p-modes"); box.innerHTML = "";
+  for (const m of persona.modes) {
+    const b = document.createElement("button");
+    b.textContent = m.label; b.title = m.desc;
+    if (m.id === persona.mode) b.classList.add("on");
+    b.onclick = () => setPersona(m.id);
+    box.appendChild(b);
+  }
+  const cur = persona.modes.find((m) => m.id === persona.mode);
+  $("p-desc").textContent = cur ? cur.desc : "";
+}
+async function loadPersona() {
+  try { persona = await api("/studio/api/persona"); renderPersona(); } catch {}
+}
+async function setPersona(id) {
+  if (!persona || id === persona.mode) return;
+  const before = persona.mode;
+  persona.mode = id; renderPersona();
+  try {
+    await api("/studio/api/persona", { mode: id });
+    toast("Mode " + persona.modes.find((m) => m.id === id).label + " aktif");
+  } catch (e) { persona.mode = before; renderPersona(); toast(e.message); }
+}
+
+// ---------------------------------------------------------------- characters
+let chars = null;
+function renderChars() {
+  const box = $("c-list"); box.innerHTML = "";
+  for (const c of chars.characters) {
+    const b = document.createElement("button");
+    b.textContent = c.name;
+    const k = document.createElement("span"); k.className = "kind"; k.textContent = c.kind === "3d" ? "3D" : "2D";
+    b.appendChild(k);
+    if (c.id === chars.active) b.classList.add("on");
+    b.onclick = () => saveChars({ active: c.id });
+    box.appendChild(b);
+  }
+  const cur = chars.characters.find((c) => c.id === chars.active);
+  if (cur && document.activeElement !== $("c-name")) $("c-name").value = cur.name;
+}
+async function loadChars() {
+  try { chars = await api("/studio/api/characters"); renderChars(); } catch {}
+}
+async function saveChars(body) {
+  if (!chars) return;
+  if (body.active && body.active === chars.active) return;
+  $("c-save").disabled = true;
+  try {
+    const res = await api("/studio/api/characters", body);
+    chars = { active: res.active, characters: res.characters };
+    if (res.view) { view = res.view; renderView(); }
+    if (res.view && res.view.reload_key !== lastReload) {   // new avatar: reload the preview
+      lastReload = res.view.reload_key;
+      try { iframe.contentWindow.location.reload(); } catch {}
+    }
+    renderChars();
+    const cur = chars.characters.find((c) => c.id === chars.active);
+    toast(body.active ? "Ganti ke " + cur.name + (cur.kind === "3d" ? " (3D, loading…)" : "") : "Nama disimpan: " + cur.name);
+  } catch (e) { toast(e.message); }
+  $("c-save").disabled = false;
+}
+$("c-save").onclick = () => {
+  const name = $("c-name").value.trim();
+  if (!name) { toast("Nama nggak boleh kosong"); return; }
+  saveChars({ names: { [chars.active]: name } });
+};
+$("c-name").addEventListener("keydown", (e) => { if (e.key === "Enter") $("c-save").click(); });
+
+// ---------------------------------------------------------------- start
+(async () => {
+  try { view = await api("/studio/api/view"); } catch { view = { orientation: "portrait", zoom: 1, x: 0, y: 0, caption: false, background: "transparent", proactive_idle_seconds: 10, mic: false }; }
+  lastReload = view.reload_key;
+  renderView(); renderSound(); loadBackgrounds(); loadKeys(); loadVoice(); loadPersona(); loadChars();
+  iframe.src = "/live?preview=1";
+  const s = await api("/tiktok/api/status").catch(() => null);
+  $("username").value = (s && s.username) || localStorage.getItem("tiktokUsername") || (s && s.default_username) || "";
+  await refreshMusic();
+  if (s) renderStatus(s);
+  setInterval(refresh, 2000);
+  setInterval(refreshMusic, 2000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Khin" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF15131C</item>
+        <item name="android:statusBarColor">#FF15131C</item>
+        <item name="android:navigationBarColor">#FF15131C</item>
+    </style>
+</resources>

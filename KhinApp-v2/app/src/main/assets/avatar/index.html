@@ -1,0 +1,283 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #15131C; touch-action: none; }
+  /* background picture (same as the Mac studio). A fixed layer with inset 0: the WebView can
+     report the page height as 0, which made a body background with "cover" invisible. */
+  #bg { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 0; background: url(bg/moon-over-mountain.jpeg) center / cover no-repeat; }
+  /* song video hidden (like the Mac stream page): the music keeps playing, the box is invisible */
+  #music.hide { opacity: 0 !important; pointer-events: none !important; }
+  canvas { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: 100%; height: 100%; display: block; }
+  #err { position: fixed; z-index: 10; left: 8px; bottom: 8px; color: #ffb3b3; font: 12px sans-serif; }
+  #zoom { position: fixed; z-index: 10; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+  #zoom button { width: 40px; height: 40px; border-radius: 20px; border: 0; background: rgba(34,31,44,.75);
+                 color: #fff; font: 22px sans-serif; line-height: 40px; padding: 0; }
+  #music { position: fixed; z-index: 9; left: 8px; bottom: 8px; width: 192px; height: 108px; border-radius: 10px;
+           overflow: hidden; background: #000; display: none; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+  #music iframe { width: 100%; height: 100%; border: 0; }
+</style>
+<script>window.onerror=function(m,s,l){console.error("JS error: "+m+" @"+s+":"+l);};</script>
+</head>
+<body>
+<div id="bg"></div>
+<div id="err"></div>
+<div id="music"><div id="yt"></div></div>
+<div id="zoom"><button id="zin">+</button><button id="zout">−</button><button id="zreset">⟲</button></div>
+<script>
+/*
+ * Khin avatar: Ababa 2D puppet, the same character as the Mac "Ababa 2D" (live_puppet.js).
+ * The app calls setSpeaking(on) while the voice plays, and setMood(emotion, id, action) for each new line.
+ * - Emotion -> baked face + a matching body pose; back to neutral a moment after speaking.
+ * - Action ([dance], [jump], [sing], [wave], [magic]) -> its own pose.
+ * - Lip sync a / i / u / e / o, blinks, hair / skirt / tail / wing physics come from live_puppet.js.
+ * - Zoom: pinch, the +/- buttons, double-tap to reset; drag to move. Saved between sessions.
+ */
+let speaking = false, mouth = 0, mood = 'neutral', moodId = -1, moodUntil = Infinity, pending = null;
+const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+let view = { zoom: 1, dx: 0, dy: 0 };
+try { if (store && store.getItem('khinView2d_v2')) view = JSON.parse(store.getItem('khinView2d_v2')); } catch (e) {}
+
+// emotion tag -> expression of the puppet (same emotionMap as the Mac server)
+const EXPR = {
+  neutral: 'Neutral', joy: 'Smile', laugh: 'Smile', proud: 'Smirk', smirk: 'Smirk', think: 'Question',
+  confused: 'Confused', sadness: 'Depressed', pout: 'Pout', shy: 'Shy', surprise: 'Shocked', fear: 'Shocked',
+  anger: 'Mad', disgust: 'Mad', love: 'Hearteyes', heart: 'Heartbox',
+};
+const ACTIONS = { dance: 'Dance', jump: 'Jump', sing: 'Sing', wave: 'Wave', magic: 'Magic' };
+
+// live_puppet.js is driven by this page (no Live2D in the app)
+window.__khinPuppetExternal = { manifest: 'ababa2d/puppet.json', mouth: () => mouth, speaking: () => speaking };
+// framing: same as the Mac studio (zoom 1.11, x 0.02, y -0.42); pinch / drag on top
+const BASE_ZOOM = 1.11, BASE_X = 0.02, BASE_Y = -0.42;
+window.__khinView = { get: () => ({
+  zoom: BASE_ZOOM * view.zoom,
+  x: BASE_X + view.dx / Math.max(1, window.innerWidth) * 2,
+  y: BASE_Y * view.zoom - view.dy / Math.max(1, window.innerHeight) * 2,
+}) };
+
+// like the Mac studio: background picked in the app settings, song video shown / hidden
+window.setBg = (css) => { if (css && window.__bgCss !== css) { window.__bgCss = css; document.getElementById('bg').style.background = css; } };
+window.setMusicVisible = (on) => { document.getElementById('music').classList.toggle('hide', !on); };
+window.setMusicVisible(false);
+
+window.setSpeaking = (on) => {
+  on = !!on;
+  if (speaking && !on) moodUntil = performance.now() + 1500; // keep the face a bit after talking
+  speaking = on;
+};
+
+// Which avatar (like the Mac's two characters): "ababa2d" = 2D puppet, "batgirl" = Live2D.
+// The app calls setCharacter(id); a change reloads the page with the other avatar.
+const CHAR = (store && store.getItem('khinCharacter')) || 'ababa2d';
+window.setCharacter = (id) => {
+  if (!id || id === CHAR) return;
+  try { store && store.setItem('khinCharacter', id); } catch (e) {}
+  location.reload();
+};
+let l2d = null;                                         // BatGirl Live2D model, when that avatar is used
+
+function applyMood(expr, action) {
+  if (CHAR === 'batgirl') {
+    if (!l2d) { pending = [expr, action]; return; }
+    l2d.expression(expr);
+    if (action && ACTIONS[action]) l2d.motion(ACTIONS[action], undefined, 3);   // FORCE: the action wins
+    else l2d.motion('Exp_' + expr, undefined, 3);                                // body matches the emotion
+    if (action === 'dance' || action === 'jump' || expr === 'Smile' || expr === 'Hearteyes') danceUntil = performance.now() + 4000;
+    return;
+  }
+  const P = window.__khin2d;
+  if (!P) { pending = [expr, action]; return; }
+  P.expr = expr;
+  if (action && ACTIONS[action]) P.trigger(ACTIONS[action]);
+  else P.trigger('Exp_' + expr);
+}
+window.setMood = (name, id, action) => {
+  if (id === moodId) return;
+  moodId = id;
+  if (id === 0) return;                                 // initial state, nothing said yet
+  mood = name;
+  moodUntil = Infinity;
+  applyMood(EXPR[name] || 'Smile', action);
+};
+
+// mouth opening while the voice plays (the puppet picks a vowel per syllable)
+let readyCheck = 0;
+(function tick() {
+  requestAnimationFrame(tick);
+  const now = performance.now(), t = now / 1000, P = CHAR === 'batgirl' ? l2d : window.__khin2d;
+  if (P && pending) { const p = pending; pending = null; applyMood(p[0], p[1]); }
+  if (P && !speaking && now > moodUntil && mood !== 'neutral') {
+    mood = 'neutral'; moodUntil = Infinity;
+    if (CHAR === 'batgirl') l2d.expression('Neutral'); else P.expr = 'Neutral';
+  }
+  const target = speaking ? 0.35 + 0.65 * Math.abs(Math.sin(t * 21)) * (0.6 + 0.4 * Math.random()) : 0;
+  mouth += (target - mouth) * 0.5;
+  if (!P && !readyCheck && now > 12000) { readyCheck = 1; document.getElementById('err').textContent = 'Avatar gagal dimuat'; }
+  if (P && !readyCheck) { readyCheck = 1; console.log('avatar: loaded'); }
+})();
+
+function saveView() { try { store && store.setItem('khinView2d_v2', JSON.stringify(view)); } catch (e) {} }
+function setZoom(z) { view.zoom = Math.max(0.4, Math.min(4, z)); saveView(); }
+
+// ---- BatGirl (Live2D) avatar: pixi-live2d + khin_rig.js (arms / legs physics, like the Mac)
+let danceUntil = 0, energy = 0;
+function loadScripts(list, done) {
+  if (!list.length) { done(); return; }
+  const sc = document.createElement('script');
+  sc.src = list[0];
+  sc.onload = () => loadScripts(list.slice(1), done);
+  sc.onerror = () => console.error('script gagal dimuat: ' + list[0]);
+  document.head.appendChild(sc);
+}
+function startBatGirl() {
+  const cv = document.createElement('canvas'); cv.id = 'c'; cv.style.zIndex = '1'; document.body.appendChild(cv);
+  const app = new PIXI.Application({
+    view: cv, autoStart: true, backgroundAlpha: 0, autoDensity: true,
+    resolution: Math.min(window.devicePixelRatio || 1, 2), resizeTo: window, antialias: true,
+  });
+  let baseScale = 1, baseX = 0, baseY = 0;
+  function layout() {
+    if (!l2d) return;
+    baseScale = Math.min(window.innerWidth / l2d.internalModel.width, window.innerHeight / l2d.internalModel.height) * 1.9;
+    const sh = l2d.internalModel.height * baseScale;
+    baseX = window.innerWidth / 2;
+    baseY = sh * 0.555 + window.innerHeight * 0.03;      // ears / hat just below the top edge
+  }
+  PIXI.live2d.Live2DModel.from('batgirl/BatGirl.model3.json', { autoInteract: false }).then((m) => {
+    l2d = m;
+    m.anchor.set(0.5, 0.62);
+    app.stage.addChild(m);
+    layout();
+    window.addEventListener('resize', layout);
+    console.log('avatar: BatGirl loaded');
+    const im = m.internalModel;
+    const rig = window.KhinRig && window.KhinRig.create(im.coreModel.getModel ? im.coreModel.getModel() : im.coreModel._model);
+    if (rig) {
+      window.__khinRig = rig;
+      const origDraw = im.draw.bind(im);
+      im.draw = (gl) => { rig.speaking = speaking; rig.apply(); return origDraw(gl); };
+      const mm = im.motionManager, origStart = mm.startMotion.bind(mm);
+      mm.startMotion = (group, ...rest) => { try { rig.trigger(group); } catch (e) {} return origStart(group, ...rest); };
+    }
+    let t = 0;
+    app.ticker.add((dt) => {
+      t += dt / 60;
+      const dancing = performance.now() < danceUntil;
+      energy += ((speaking ? (dancing ? 1 : 0.65) : 0.15) - energy) * 0.05;
+      const bounce = Math.sin(t * 2.2) * 3 * energy;
+      m.scale.set(baseScale * view.zoom);
+      m.x = baseX + view.dx;
+      const faceOff = 0.46 * m.internalModel.height * baseScale;   // zoom around the face
+      m.y = baseY - faceOff + faceOff * view.zoom + view.dy - bounce * view.zoom;
+    });
+    // organic sway + mouth, added on top of the motions (like the Mac)
+    im.on('beforeModelUpdate', () => {
+      const core = im.coreModel, tt = performance.now() / 1000, e = energy;
+      const add = (id, v) => core.addParameterValueById(id, v);
+      const wave = (a, b, c, ph) => (Math.sin(tt * a + ph) + 0.6 * Math.sin(tt * b + ph * 2.1) + 0.35 * Math.sin(tt * c + ph * 0.7)) / 1.95;
+      add('ParamBodyAngleX', wave(1.1, 0.53, 2.3, 0) * (3 + 6 * e) * 0.6);
+      add('ParamBodyAngleZ', wave(0.8, 0.37, 1.9, 1) * (2 + 5 * e) * 0.6);
+      add('ParamAngleX', wave(0.6, 0.29, 1.4, 2) * (4 + 9 * e));
+      add('ParamAngleY', speaking ? Math.sin(tt * 5.5) * (3 + 3 * Math.abs(wave(0.9, 0.4, 2.0, 3))) : wave(0.5, 0.23, 1.1, 4) * 2);
+      add('ParamAngleZ', wave(0.9, 0.41, 2.1, 5) * (2 + 5 * e) * 0.6);
+      core.setParameterValueById('ParamMouthOpenY', mouth);
+      if (window.__khinRig) for (const k in window.__khinRig.params) add(k, window.__khinRig.params[k]);
+    });
+    // a gesture now and then so she never stands still
+    setInterval(() => { if (Math.random() < (speaking ? 0.45 : 0.15)) m.motion('', Math.floor(Math.random() * 6), 2); }, 3500);
+  }).catch((e) => {
+    console.error('Avatar gagal dimuat: ' + e);
+    document.getElementById('err').textContent = 'Avatar gagal dimuat: ' + e;
+  });
+}
+
+if (CHAR === 'batgirl') loadScripts(['live2dcubismcore.min.js', 'pixi.min.js', 'cubism4.min.js', 'khin_rig.js'], startBatGirl);
+else loadScripts(['live_puppet.js'], () => {});
+
+// ---- zoom & pan
+document.getElementById('zin').onclick = () => setZoom(view.zoom * 1.2);
+document.getElementById('zout').onclick = () => setZoom(view.zoom / 1.2);
+document.getElementById('zreset').onclick = () => { view.zoom = 1; view.dx = 0; view.dy = 0; saveView(); };
+
+let pinchDist = 0, pinchZoom = 1, dragX = 0, dragY = 0, lastTap = 0;
+const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+document.addEventListener('touchstart', (ev) => {
+  if (ev.target.closest && ev.target.closest('#zoom, #music')) return;
+  if (ev.touches.length === 2) {
+    pinchDist = dist(ev.touches[0], ev.touches[1]); pinchZoom = view.zoom;
+  } else if (ev.touches.length === 1) {
+    dragX = ev.touches[0].clientX; dragY = ev.touches[0].clientY;
+    const now = Date.now();
+    if (now - lastTap < 300) { view.zoom = 1; view.dx = 0; view.dy = 0; saveView(); }
+    lastTap = now;
+  }
+}, { passive: true });
+document.addEventListener('touchmove', (ev) => {
+  if (ev.touches.length === 2 && pinchDist > 0) {
+    setZoom(pinchZoom * dist(ev.touches[0], ev.touches[1]) / pinchDist);
+  } else if (ev.touches.length === 1) {
+    view.dx += ev.touches[0].clientX - dragX; view.dy += ev.touches[0].clientY - dragY;
+    dragX = ev.touches[0].clientX; dragY = ev.touches[0].clientY;
+  }
+}, { passive: true });
+document.addEventListener('touchend', () => { pinchDist = 0; saveView(); }, { passive: true });
+document.addEventListener('wheel', (ev) => setZoom(view.zoom * (ev.deltaY < 0 ? 1.1 : 0.9)), { passive: true });
+
+// ---- song requests (YouTube IFrame player)
+// The app calls music({token, id, paused, volume, duck}); a new token means "start this song".
+// It reports back through KhinApp.onSongEnded(token) / KhinApp.onSongError(token, code).
+let yt = null, ytReady = false, ytLoading = false, cur = { token: -1 }, want = null;
+const app_ = window.KhinApp;
+function loadYT() {
+  if (ytLoading) return;
+  ytLoading = true;
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => { ytLoading = false; console.error('YouTube player gagal dimuat'); };
+  document.head.appendChild(s);
+}
+window.onYouTubeIframeAPIReady = () => {
+  yt = new YT.Player('yt', {
+    width: '100%', height: '100%',
+    playerVars: { playsinline: 1, autoplay: 1, controls: 0, rel: 0, cc_load_policy: 0, iv_load_policy: 3, origin: location.origin },
+    events: {
+      onReady: () => { ytReady = true; if (want) applyMusic(want); },
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.PLAYING) { try { yt.unloadModule('captions'); } catch (_) {} }
+        if (e.data === YT.PlayerState.ENDED && app_) app_.onSongEnded(cur.token); },
+      onError: (e) => { if (app_) app_.onSongError(cur.token, e.data | 0); },
+    },
+  });
+};
+function applyMusic(c) {
+  want = c;
+  const box = document.getElementById('music');
+  if (!c.id) {
+    box.style.display = 'none';
+    if (ytReady && cur.id) yt.stopVideo();
+    cur = c; return;
+  }
+  if (!ytReady) { loadYT(); return; }
+  box.style.display = 'block';
+  if (c.token !== cur.token) {
+    if (c.paused) yt.cueVideoById(c.id); else yt.loadVideoById(c.id);
+  } else if (c.paused !== cur.paused) {
+    if (c.paused) yt.pauseVideo(); else yt.playVideo();
+  }
+  yt.setVolume(Math.round(c.duck ? c.volume * 0.3 : c.volume));   // quieter while Khin talks
+  cur = c;
+}
+window.music = (c) => {
+  if (want && c.token === want.token && c.paused === want.paused && c.volume === want.volume && c.duck === want.duck) return;
+  applyMusic(c);
+};
+try { if (app_) { const s = app_.musicState(); if (s) window.music(JSON.parse(s)); } } catch (e) {}
+
+// For testing from the app: window.demoMood('laugh', 'dance')
+window.demoMood = (name, action) => { window.setMood(name, Date.now(), action); window.setSpeaking(true); setTimeout(() => window.setSpeaking(false), 4000); };
+</script>
+</body>
+</html>

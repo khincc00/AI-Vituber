@@ -1,0 +1,255 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>bake ababa 2d</title>
+<script type="importmap">{"imports":{"three":"/live2d-models/_three/build/three.module.js"}}</script>
+</head><body style="margin:0;background:#888">
+<script type="module">
+// Bakes the 3D ababa model into 2D layers (front view, orthographic, rest pose) for the
+// lightweight 2D puppet (live_puppet.js). Run in a browser; results land in window.__bake.
+import * as THREE from 'three';
+import { FBXLoader } from '/live2d-models/_three/examples/jsm/loaders/FBXLoader.js';
+import { makeSkirt } from '/live2d-models/ababa/skirt.js';
+window.makeSkirt = makeSkirt;
+
+const PPU = 14;                       // pixels per model unit (cm)
+const VIEW = { x0: -62, x1: 62, y0: -2, y1: 190 };
+const W = Math.round((VIEW.x1 - VIEW.x0) * PPU), H = Math.round((VIEW.y1 - VIEW.y0) * PPU);
+const TEX = '/live2d-models/ababa/textures/';
+const MATS = {"decoration":"decoration_BaseColor.png","back hair":"back hair_BaseColor.png","cloth":"cloth_BaseColor.png",
+  "body":"body_base_color.png","arm cloth":"arm cloth_BaseColor.png","wing":"wing_BaseColor.png","tail":"tail_BaseColor.png",
+  "tail dress":"tail dress_BaseColor.png","side hair":"side hair_BaseColor.png","head decoration":"head decoration_BaseColor.png",
+  "make up":"make up_BaseColor.png","face":"face_BaseColor.png","front hair":"front hair_BaseColor.png"};
+
+// part of a bone (by name)
+function boneDefaultPart(n) {
+  if (/upper_armL/.test(n)) return 'armL';
+  if (/upper_armR/.test(n)) return 'armR';
+  if (/(forearm|hand|f_index|f_middle|f_ring|f_pinky|thumb|palm).*L/.test(n)) return 'armL';
+  if (/(forearm|hand|f_index|f_middle|f_ring|f_pinky|thumb|palm).*R/.test(n)) return 'armR';
+  if (/(thigh|shin|foot|toe)L/.test(n)) return 'legL';
+  if (/(thigh|shin|foot|toe)R/.test(n)) return 'legR';
+  if (/^tail_bone/.test(n)) return 'tail';
+  if (/DEF-spine00[456]|frnot_hair|^side_hair|hair_side|ear/.test(n)) return 'head';
+  if (/back_hair/.test(n)) return 'hairBack';
+  return 'torso';
+}
+// mesh overrides
+const MESH_PART = {
+  'make_up': 'face', 'back_hair001': 'hairBack', 'front_hair001': 'hairFront', 'side_hair': 'hairSide',
+  'horn': 'headFront', 'crown': 'headFront', 'head_lace': 'headFront', "horn's_lace": 'headFront', "ear's_ring": 'headFront',
+  'tail': 'tail', 'tail_dress': 'dressBack',
+};
+
+const out = { W, H, PPU, view: VIEW, layers: {}, faces: {}, mouths: {}, joints: {}, log: [] };
+window.__bake = out;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setClearColor(0x000000, 0);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const cam = new THREE.OrthographicCamera(VIEW.x0, VIEW.x1, VIEW.y1, VIEW.y0, -1000, 1000);
+cam.position.set(0, 0, 500); cam.lookAt(0, 0, 0);
+
+const texLoader = new THREE.TextureLoader();
+const texCache = {};
+const tex = (f) => texCache[f] || (texCache[f] = texLoader.loadAsync(TEX + encodeURIComponent(f)).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }));
+
+function dedupe(obj) {
+  const top = (b) => { while (b.parent && b.parent.isBone && b.parent.name === b.name) b = b.parent; return b; };
+  obj.traverse((o) => { if (o.isSkinnedMesh) { const sk = o.skeleton; o.bind(new THREE.Skeleton(sk.bones.map(top), sk.boneInverses), o.bindMatrix); } });
+}
+
+new FBXLoader().load('/live2d-models/ababa/ababa.fbx', async (obj) => {
+  dedupe(obj);
+  const outline = new THREE.MeshBasicMaterial({ color: 0x24161f, side: THREE.BackSide });
+  const jobs = [];
+  const meshes = [];
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    meshes.push(o);
+    o.material = [].concat(o.material).map((m) => {
+      if (m.name === 'outline') return outline;
+      const nm = new THREE.MeshBasicMaterial({ name: m.name, alphaTest: 0.5, side: THREE.DoubleSide });
+      if (MATS[m.name]) jobs.push(tex(MATS[m.name]).then((t) => { nm.map = t; nm.needsUpdate = true; }));
+      return nm;
+    });
+  });
+  await Promise.all(jobs);
+  scene.add(obj);
+  obj.updateMatrixWorld(true);
+
+  // ---- split every mesh into parts by the dominant bone of each triangle
+  const parts = {};   // part -> [mesh]
+  for (const m of meshes) {
+    const g = m.geometry, idx = g.index ? g.index.array : null;
+    const si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const bones = m.skeleton.bones;
+    const triCount = (idx ? idx.length : g.attributes.position.count) / 3;
+    const vtx = (t, k) => (idx ? idx[t * 3 + k] : t * 3 + k);
+    const partOf = new Array(triCount);
+    for (let t = 0; t < triCount; t++) {
+      if (MESH_PART[m.name]) { partOf[t] = MESH_PART[m.name]; continue; }
+      const acc = {};
+      for (let k = 0; k < 3; k++) {
+        const v = vtx(t, k);
+        for (let c = 0; c < 4; c++) {
+          const w = sw.getComponent(v, c); if (w <= 0) continue;
+          const b = bones[si.getComponent(v, c)]; const p = boneDefaultPart(b ? b.name : '');
+          acc[p] = (acc[p] || 0) + w;
+        }
+      }
+      let best = 'torso', bw = -1; for (const p in acc) if (acc[p] > bw) { bw = acc[p]; best = p; }
+      partOf[t] = best;
+    }
+    // wings: split left / right by position
+    const names = new Set(partOf);
+    for (const p of names) {
+      const groups = g.groups.length ? g.groups : [{ start: 0, count: triCount * 3, materialIndex: 0 }];
+      const newIdx = [], newGroups = [];
+      for (const gr of groups) {
+        const start = newIdx.length;
+        for (let i = gr.start; i < gr.start + gr.count; i += 3) {
+          const t = i / 3;
+          if (partOf[t] === p) newIdx.push(vtx(t, 0), vtx(t, 1), vtx(t, 2));
+        }
+        if (newIdx.length > start) newGroups.push({ start, count: newIdx.length - start, materialIndex: gr.materialIndex });
+      }
+      if (!newIdx.length) continue;
+      const ng = new THREE.BufferGeometry();
+      for (const k in g.attributes) ng.setAttribute(k, g.attributes[k]);
+      ng.morphAttributes = g.morphAttributes; ng.morphTargetsRelative = g.morphTargetsRelative;
+      ng.setIndex(newIdx);
+      for (const gr of newGroups) ng.addGroup(gr.start, gr.count, gr.materialIndex);
+      const sm = new THREE.SkinnedMesh(ng, m.material);
+      sm.name = m.name + '|' + p;
+      sm.bind(m.skeleton, m.bindMatrix);
+      sm.morphTargetInfluences = m.morphTargetInfluences; sm.morphTargetDictionary = m.morphTargetDictionary;
+      sm.frustumCulled = false;
+      m.parent.add(sm);
+      (parts[p] = parts[p] || []).push(sm);
+    }
+    m.visible = false;
+  }
+  // wings: left / right halves of the wing mesh
+  out.log.push('parts: ' + Object.keys(parts).map((p) => p + ':' + parts[p].length).join(', '));
+
+  const all = [].concat(...Object.values(parts));
+  const gl = renderer.getContext();
+  const px = new Uint8Array(W * H * 4);
+  function shoot(list, clip) {
+    for (const m of all) m.visible = list.includes(m);
+    renderer.setScissorTest(false);
+    renderer.clear();                                   // whole buffer first
+    if (clip) { renderer.setScissorTest(true); renderer.setScissor(clip[0], 0, clip[1] - clip[0], H); }
+    renderer.render(scene, cam);
+    renderer.setScissorTest(false);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (shoot.keep) shoot.keep.set(px);
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (px[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) return null;
+    const pad = 2; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d');
+    const img = cx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {          // GL rows are bottom-up
+      const sy = y0 + (h - 1 - y);
+      img.data.set(px.subarray((sy * W + x0) * 4, (sy * W + x0 + w) * 4), y * w * 4);
+    }
+    cx.putImageData(img, 0, 0);
+    // top-left in image coordinates (y down)
+    return { x: x0, y: H - 1 - y1, w, h, png: c.toDataURL('image/png') };
+  }
+  const cx0 = Math.round((0 - VIEW.x0) * PPU);
+  for (const p in parts) {
+    if (p === 'face') continue;
+    out.layers[p] = shoot(parts[p]);
+  }
+  // wings mesh lives in "torso" (no wing bones): bake it separately, split into halves
+  const wingParts = all.filter((m) => m.name.startsWith('wing|'));
+  if (wingParts.length) {
+    out.layers.wingL = shoot(wingParts, [cx0, W]);
+    out.layers.wingR = shoot(wingParts, [0, cx0]);
+    // and take the wings out of the torso layers
+    for (const p in parts) parts[p] = parts[p].filter((m) => !m.name.startsWith('wing|'));
+    for (const p of ['torso']) if (parts[p]) out.layers[p] = shoot(parts[p]);
+    for (const k of Object.keys(out.layers)) if (k !== 'wingL' && k !== 'wingR' && wingParts.some((w) => w.name.endsWith('|' + k))) out.layers[k] = shoot(parts[k]);
+  }
+
+  // ---- skirt: a flared pleated skirt over the hips (the outfit has none in front)
+  {
+    const sk = window.makeSkirt(THREE, { tex: await tex('tail dress_BaseColor.png') });
+    scene.add(sk);
+    for (const m of all) m.visible = false;
+    out.layers.skirtFront = shoot([]);   // only the skirt is visible
+    scene.remove(sk);
+  }
+
+  // ---- face variants (eyes / brows) and mouth patches
+  const face = parts.face || [];
+  const fm = face[0];
+  const dict = fm.morphTargetDictionary, inf = fm.morphTargetInfluences;
+  const set = (o) => { inf.fill(0); for (const k in o) inf[dict[k]] = o[k]; };
+  const FACE_STATES = {
+    neutral: {}, blink: { 'left eye close': 1, 'right eye close': 1 },
+    smile: { 'left eye close': 0.5, 'right eye close': 0.5, 'eye brow up': 0.3 },
+    smirk: { 'left eye close': 0.4, 'eye brow down': 0.3 },
+    think: { 'eye up': 0.6, 'eye left': 0.3, 'eye brow up': 0.4 },
+    confused: { 'eye brow up': 0.6, 'eye right': 0.3, 'left eye close': 0.2 },
+    sad: { 'eye brow up': 0.6, 'eye down': 0.6, 'left eye close': 0.25, 'right eye close': 0.25 },
+    pout: { 'eye brow down': 0.5 },
+    shy: { 'eye down': 0.5, 'eye left': 0.3, 'left eye close': 0.3, 'right eye close': 0.3, 'eye brow up': 0.3 },
+    shocked: { 'eye brow up': 1 },
+    mad: { 'eye brow down': 1, 'dragon eyes': 1 },
+    wink: { 'right eye close': 1, 'eye brow up': 0.3 },
+    happy: { 'left eye close': 0.85, 'right eye close': 0.85, 'eye brow up': 0.4 },
+    lookL: { 'eye left': 0.5 }, lookR: { 'eye right': 0.5 },
+  };
+  for (const k in FACE_STATES) { set(FACE_STATES[k]); out.faces[k] = shoot(face); }
+  // mouths: crop the mouth region (where the 'a' shape differs from closed)
+  // mouths: only the mouth area (bbox of all pixels that change for any mouth shape)
+  set({}); shoot.keep = new Uint8Array(W * H * 4); const base = shoot(face); const basePx = shoot.keep.slice();
+  const MOUTHS = { a: { a: 1 }, a2: { a: 0.5 }, i: { i: 1 }, u: { u: 1 }, e: { e: 1 }, o: { o: 1 }, tongue: { 'tongue out': 0.7 }, smile: { i: 0.3 }, pout: { u: 0.5 } };
+  let mx0 = W, my0 = H, mx1 = -1, my1 = -1;
+  for (const k in MOUTHS) {
+    set(MOUTHS[k]); shoot(face);
+    const p2 = shoot.keep;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (Math.abs(p2[i] - basePx[i]) + Math.abs(p2[i + 1] - basePx[i + 1]) + Math.abs(p2[i + 2] - basePx[i + 2]) + Math.abs(p2[i + 3] - basePx[i + 3]) > 24) {
+        if (x < mx0) mx0 = x; if (x > mx1) mx1 = x; if (y < my0) my0 = y; if (y > my1) my1 = y;
+      }
+    }
+  }
+  const padM = 10; mx0 -= padM; mx1 += padM; my0 -= padM; my1 += padM;
+  const mouthRect = { x: mx0, y: H - 1 - my1, w: mx1 - mx0 + 1, h: my1 - my0 + 1 };   // image coords
+  out.mouthRect = mouthRect;
+  shoot.keep = null;
+  for (const k of ['closed', ...Object.keys(MOUTHS)]) {
+    set(MOUTHS[k] || {}); renderer.clear(); for (const m of all) m.visible = face.includes(m); renderer.render(scene, cam);
+    const c = document.createElement('canvas'); c.width = mouthRect.w; c.height = mouthRect.h;
+    c.getContext('2d').drawImage(renderer.domElement, mouthRect.x, mouthRect.y, mouthRect.w, mouthRect.h, 0, 0, mouthRect.w, mouthRect.h);
+    out.mouths[k] = { x: mouthRect.x, y: mouthRect.y, w: mouthRect.w, h: mouthRect.h, png: c.toDataURL('image/png') };
+  }
+  set({});
+  out.faceBase = base;
+
+  // ---- joints (image px, y down)
+  const toPx = (v) => [Math.round((v.x - VIEW.x0) * PPU), Math.round((VIEW.y1 - v.y) * PPU)];
+  const bones = {};
+  obj.traverse((o) => { if (o.isBone && !bones[o.name]) bones[o.name] = o; });
+  const J = { shoulderL: 'DEF-upper_armL', shoulderR: 'DEF-upper_armR', elbowL: 'DEF-forearmL', elbowR: 'DEF-forearmR',
+    wristL: 'DEF-handL', wristR: 'DEF-handR', hipL: 'DEF-thighL', hipR: 'DEF-thighR', kneeL: 'DEF-shinL', kneeR: 'DEF-shinR',
+    ankleL: 'DEF-footL', ankleR: 'DEF-footR', toeL: 'DEF-toeL', toeR: 'DEF-toeR', pelvis: 'DEF-spine', chest: 'DEF-spine003', neck: 'DEF-spine004', head: 'DEF-spine006',
+    tail: 'tail_bone' };
+  const v = new THREE.Vector3();
+  for (const k in J) if (bones[J[k]]) { bones[J[k]].getWorldPosition(v); out.joints[k] = toPx(v); }
+  out.done = true;
+});
+</script></body></html>

@@ -1,0 +1,27 @@
+{
+  "active": "ababa2d",
+  "characters": [
+    {
+      "id": "batgirl",
+      "name": "khin",
+      "model": "BatGirl",
+      "kind": "live2d",
+      "view": {
+        "zoom": 0.99,
+        "x": 0.1001,
+        "y": -0.5937
+      }
+    },
+    {
+      "id": "ababa2d",
+      "name": "khin",
+      "model": "ababa2d",
+      "kind": "2d",
+      "view": {
+        "zoom": 0.89,
+        "x": 0.0021,
+        "y": -0.19
+      }
+    }
+  ]
+}

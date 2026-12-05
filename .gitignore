@@ -1,0 +1,28 @@
+# secrets
+.env
+.env.*
+keys.json
+*.jks
+*.keystore
+local.properties
+# build / cache
+.venv/
+__pycache__/
+node_modules/
+.gradle/
+.kotlin/
+build/
+*.apk
+.DS_Store
+Open-LLM-VTuber/cache/
+Open-LLM-VTuber/logs/
+Open-LLM-VTuber/chat_history/
+Open-LLM-VTuber/models/
+trends_today.txt
+trends_raw.json
+# model karakter (lisensi aset) — simpan lokal
+Open-LLM-VTuber/live2d-models/BatGirl/*
+Open-LLM-VTuber/live2d-models/ababa2d/*
+KhinApp-v2/app/src/main/assets/avatar/batgirl/*
+KhinApp-v2/app/src/main/assets/avatar/ababa2d/*
+!**/README.md
